@@ -3,6 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { SAMPLE_TASKS } from '../../data/sampleTasks';
 import { getHomeDashboardTasks } from '../../data/taskFilters';
+import { getTodayDateString } from '../../utils/dateUtils';
 import { HomeView } from './views/HomeView';
 import { ListView } from './views/ListView';
 import { TaskDetailModal } from './TaskDetailModal';
@@ -211,6 +212,35 @@ describe('Workspace Views and Modals', () => {
   });
 
   describe('TaskCreateModal', () => {
+    it('shows a non-blocking duplicate warning while typing a similar title', async () => {
+      const handleCreate = vi.fn();
+
+      render(
+        <TaskCreateModal
+          isOpen={true}
+          onClose={vi.fn()}
+          onCreateTask={handleCreate}
+          existingTasks={[
+            {
+              id: 'existing-1',
+              title: 'Review Q4 Budget & Resource Allocations',
+              dueDate: getTodayDateString(),
+              category: 'work',
+              state: 'active',
+            },
+          ]}
+        />
+      );
+
+      const titleInput = screen.getByLabelText(/task title \*/i);
+      fireEvent.change(titleInput, { target: { value: 'Review Q4 Budget' } });
+
+      expect(await screen.findByRole('status')).toHaveTextContent(
+        'Similar task already exists: "Review Q4 Budget & Resource Allocations" (Due Today)'
+      );
+      expect(screen.getByRole('button', { name: /^create task$/i })).not.toBeDisabled();
+    });
+
     it('validates form submission, creates task with automatic createdAt and triggers close', () => {
       const handleClose = vi.fn();
       const handleCreate = vi.fn();

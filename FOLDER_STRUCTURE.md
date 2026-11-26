@@ -12,7 +12,7 @@ ViDo follows a **feature-driven, modular frontend architecture**. Code is organi
 ```text
 ViDo/
 ├── .agents/                 # OpenSpec local skills and agent tooling
-├── intelligent-layer/       # Placeholder for future intelligent layer (agents & ML models)
+├── intelligent-layer/       # Deterministic, offline rule-based intelligence (no models or network)
 ├── openspec/                # OpenSpec specification and change tracking
 ├── public/                  # Static assets served untouched by Vite
 ├── server/                  # NestJS backend application with Prisma ORM and SSE
@@ -128,6 +128,15 @@ Each subfolder under `src/features/` encapsulates a complete user-facing product
 
 ### `src/test/` — Testing Infrastructure
 - `setup.ts`: Configures `@testing-library/jest-dom` matchers and mock polyfills for Happy DOM.
+
+### `intelligent-layer/` — Deterministic Rule-Based Engines
+- **Purpose**: Self-contained, offline intelligence that uses explicit rules rather than ML models. Every capability gets its own subfolder (for example, `duplicate-task-detector/`).
+- **Rules**:
+  - Each capability exposes a single `index.ts` barrel, re-exported from the root `intelligent-layer/index.ts`.
+  - Engines must have **zero external runtime dependencies** and must not import React, Firebase, or any network client.
+  - Engines accept plain data shapes (`TaskCandidate`) and return plain results; UI features map domain types at the boundary.
+  - Unit tests are colocated with the engine (for example, `duplicateDetector.test.ts`).
+  - This is the explicit exception to the "pure logic goes in `src/data/`" rule; `src/data/` remains the home for fixtures and shared domain types.
 
 ### `server/` — Dedicated NestJS Backend & Prisma ORM
 - **Purpose**: Enterprise backend application providing REST endpoints, Prisma ORM modeling, Firebase token validation, and Server-Sent Events (SSE).

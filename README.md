@@ -227,6 +227,7 @@ For teams preferring a managed PostgreSQL BaaS:
 | `npm run build:server` | Compiles the NestJS backend into `server/dist/`. |
 | `npm test` | Runs the Vitest suite. |
 | `npm run test:watch` | Runs Vitest in interactive watch mode. |
+| `npm run test:coverage` | Runs the suite with V8 coverage and enforces 100% branches for the duplicate detector. |
 | `npm run typecheck` | Validates TypeScript types across the frontend (`tsc -b --noEmit`). |
 | `npm run build` | Compiles an optimized production frontend build into `dist/`. |
 | `npm run preview` | Locally previews the compiled production build from `dist/`. |
@@ -251,6 +252,7 @@ ViDo follows a **feature-driven, modular frontend architecture**. For the comple
 - **UI Primitives (`src/components/ui/`)**: Reusable, accessible, domain-agnostic components (`Button`, `Card`, `Badge`, `Input`, `NoticeModal`). They never import domain models.
 - **Feature Slices (`src/features/`)**: Vertical slices for `landing/`, `auth/`, `workspace/`, `teams/`, and `style-lab/`.
 - **Data & Pure Logic (`src/data/`)**: Types, deterministic fixtures, filters, calendar helpers, and analytics calculations.
+- **Intelligent Layer (`intelligent-layer/`)**: Offline, deterministic rule-based engines with zero external runtime dependencies; each capability lives in its own folder behind a barrel export. Duplicate detection wording is extended through local static synonym groups and phrase aliases in `intelligent-layer/duplicate-task-detector/synonyms.ts`, plus curated errand rules in `concepts.ts`.
 - **Firebase & Persistence (`src/lib/`)**: Firebase/Firestore initialization, calendar event store, and planning-target settings store.
 - **Backend Service (`server/`)**: NestJS controllers, services, DTOs, and Prisma schemas for team/backend APIs.
 - **Colocated Tests**: Tests live alongside the code they verify.
