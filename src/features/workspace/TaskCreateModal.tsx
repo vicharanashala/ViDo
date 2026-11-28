@@ -2,7 +2,8 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Button, Input } from '../../components/ui';
 import { SampleTask } from '../../data/sampleTasks';
 import { DEFAULT_CATEGORIES, type UserCategory } from '../../data/categories';
-import { X, Tag, CheckCircle2, AlertCircle, Plus } from 'lucide-react';
+import { X, Tag, CheckCircle2, AlertCircle, AlertTriangle, Plus } from 'lucide-react';
+import { detectDuplicates, type DuplicateMatch, type TaskCandidate } from '../../../intelligent-layer';
 import {
   getTodayDateString,
   getSevenDaysAgoDateString,
@@ -10,6 +11,14 @@ import {
   getDefaultDueTime,
   validateChronologicalDeadline,
 } from '../../utils/dateUtils';
+
+const EMPTY_TASKS: TaskCandidate[] = [];
+
+function formatMatchDueLabel(dueDate?: string): string {
+  if (!dueDate) return 'No due date';
+  if (dueDate === getTodayDateString()) return 'Due Today';
+  return `Due ${dueDate}`;
+}
 
 export interface TaskCreateModalProps {
   isOpen: boolean;
@@ -20,6 +29,8 @@ export interface TaskCreateModalProps {
   initialStartDate?: string;
   initialDueDate?: string;
   initialDueTime?: string;
+  /** Active, non-archived tasks supplied by the workspace shell. */
+  existingTasks?: TaskCandidate[];
 }
 
 export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({
@@ -31,6 +42,7 @@ export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({
   initialStartDate,
   initialDueDate,
   initialDueTime,
+  existingTasks = EMPTY_TASKS,
 }) => {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -42,6 +54,7 @@ export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({
   const [isAddingCategory, setIsAddingCategory] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [submittedNotice, setSubmittedNotice] = useState(false);
+  const [duplicateMatches, setDuplicateMatches] = useState<DuplicateMatch[]>([]);
 
   const titleInputRef = useRef<HTMLInputElement>(null);
 
@@ -80,6 +93,26 @@ export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({
     }
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
+
+  // Advisory duplicate check: debounced, local-only, and never blocking.
+  useEffect(() => {
+    const trimmedTitle = title.trim();
+    if (!trimmedTitle || existingTasks.length === 0) {
+      setDuplicateMatches((previous) => (previous.length === 0 ? previous : []));
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      setDuplicateMatches(
+        detectDuplicates(
+          { id: 'draft', title: trimmedTitle, dueDate, category },
+          existingTasks
+        )
+      );
+    }, 150);
+
+    return () => window.clearTimeout(timer);
+  }, [title, dueDate, category, existingTasks]);
 
   if (!isOpen) return null;
 
@@ -182,6 +215,20 @@ export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({
             value={title}
             onChange={(e) => setTitle(e.target.value)}
           />
+
+          {duplicateMatches.length > 0 && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="mt-2 flex items-start gap-2 rounded-lg border border-[var(--amber)]/30 bg-[var(--amber-soft)] px-3 py-2 text-xs text-[var(--amber)]"
+            >
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>
+                Similar task already exists: &quot;{duplicateMatches[0].title}&quot; (
+                {formatMatchDueLabel(duplicateMatches[0].dueDate)})
+              </span>
+            </div>
+          )}
 
           <div>
             <label className="block text-sm font-semibold text-[var(--muted)] mb-1.5">
