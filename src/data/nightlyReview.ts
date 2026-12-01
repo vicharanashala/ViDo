@@ -81,6 +81,34 @@ export function pauseUntilAfterSkips(
   return consecutive >= PAUSE_AFTER_SKIPPED_NIGHTS ? toDateKey(addDays(now, PAUSE_DAYS)) : null;
 }
 
+/** The first date the user ever answered or deferred the evening review. */
+export function firstEngagedDateKey(state: PromptState): string | undefined {
+  return [...state.answeredDateKeys, ...state.deferredDateKeys].sort()[0];
+}
+
+/**
+ * Nights to log as missed when the workspace opens. Empty before the first
+ * engagement, so a fresh workspace is never judged for nights it never saw.
+ */
+export function missedNightsToMark(now: Date, state: PromptState, days = 7): string[] {
+  const firstEngaged = firstEngagedDateKey(state);
+  if (!firstEngaged) return [];
+  const answered = new Set(state.answeredDateKeys);
+  const deferred = new Set(state.deferredDateKeys);
+  const missed: string[] = [];
+  for (let offset = 1; offset <= days; offset += 1) {
+    const day = addDays(now, -offset);
+    const key = toDateKey(day);
+    if (key < firstEngaged) continue;
+    if (answered.has(key) || deferred.has(key)) continue;
+    if (state.pausedUntil && key <= state.pausedUntil) continue;
+    const closeAt = addDays(day, 1);
+    closeAt.setHours(9, 0, 0, 0);
+    if (now >= closeAt) missed.push(key);
+  }
+  return missed;
+}
+
 const FOLLOW_UPS: Record<MoodWord, string[]> = {
   calm: ['What went well enough to keep?', 'What would you repeat tomorrow?'],
   steady: ['What kept the day steady?', 'What would you repeat tomorrow?'],

@@ -87,12 +87,12 @@ export const WorkspaceTopBar: React.FC<WorkspaceTopBarProps> = ({
             <button
               type="button"
               onClick={eveningReview.onOpen}
-              aria-label="Open the evening review"
-              title="Evening review"
+              aria-label="Open the daily reflection"
+              title="Daily reflection"
               className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--muted)] hover:bg-[var(--canvas)] hover:text-[var(--ink)] transition-colors cursor-pointer"
             >
               <Moon className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Evening</span>
+              <span className="hidden sm:inline">Daily reflection</span>
             </button>
           )}
           {onHelpClick && (

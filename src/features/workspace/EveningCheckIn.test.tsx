@@ -72,7 +72,7 @@ describe('EveningCheckIn', () => {
     fireEvent.change(screen.getByPlaceholderText(/becomes tomorrow's intention/i), {
       target: { value: 'Start with the smallest step' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /save the evening/i }));
+    fireEvent.click(screen.getByRole('button', { name: /wrap up the day/i }));
 
     const saved = loadEveningCheckIn('2026-11-20');
     expect(saved?.mood).toBe('steady');
@@ -93,7 +93,7 @@ describe('EveningCheckIn', () => {
     fireEvent.change(screen.getByPlaceholderText(/a line is enough/i), {
       target: { value: 'Two meetings and a call.' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /save the evening/i }));
+    fireEvent.click(screen.getByRole('button', { name: /wrap up the day/i }));
 
     expect(loadEveningCheckIn('2026-11-20')?.analysis?.tags).toEqual([
       { label: 'meetings', count: 2 },
@@ -107,7 +107,7 @@ describe('EveningCheckIn', () => {
       target: { value: 'task-2' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Set 30 minutes for Read the brief' }));
-    fireEvent.click(screen.getByRole('button', { name: /save the evening/i }));
+    fireEvent.click(screen.getByRole('button', { name: /wrap up the day/i }));
 
     const saved = loadEveningCheckIn('2026-11-20');
     const tracked = saved?.timeLog.find((entry) => entry.taskId === 'task-1');
@@ -124,7 +124,7 @@ describe('EveningCheckIn', () => {
       { name: 'Read the brief' }
     );
     fireEvent.click(easy);
-    fireEvent.click(screen.getByRole('button', { name: /save the evening/i }));
+    fireEvent.click(screen.getByRole('button', { name: /wrap up the day/i }));
 
     const saved = loadEveningCheckIn('2026-11-20');
     expect(saved?.lightTaskTitles).toEqual(['Read the brief']);
@@ -144,7 +144,7 @@ describe('EveningCheckIn', () => {
       within(heavySection).getByRole('button', { name: 'Read the brief' })
     ).toHaveAttribute('aria-pressed', 'false');
 
-    fireEvent.click(screen.getByRole('button', { name: /save the evening/i }));
+    fireEvent.click(screen.getByRole('button', { name: /wrap up the day/i }));
     const saved = loadEveningCheckIn('2026-11-20');
     expect(saved?.lightTaskTitles).toEqual(['Read the brief']);
     expect(saved?.heavyTaskTitles).toEqual([]);
@@ -157,7 +157,7 @@ describe('EveningCheckIn', () => {
     fireEvent.change(screen.getByPlaceholderText(/what was hard/i), {
       target: { value: 'No interruptions, deep work after lunch.' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /save the evening/i }));
+    fireEvent.click(screen.getByRole('button', { name: /wrap up the day/i }));
 
     const saved = loadEveningCheckIn('2026-11-20');
     expect(saved?.journey).toBe('No interruptions, deep work after lunch.');
@@ -187,7 +187,7 @@ describe('EveningCheckIn', () => {
     expect(within(slipped).queryByText('On track')).not.toBeInTheDocument();
 
     fireEvent.click(within(slipped).getByRole('button', { name: /waiting on something/i }));
-    fireEvent.click(screen.getByRole('button', { name: /save the evening/i }));
+    fireEvent.click(screen.getByRole('button', { name: /wrap up the day/i }));
 
     expect(loadEveningCheckIn('2026-11-20')?.slipReasons).toEqual([
       { taskId: 'task-3', taskTitle: 'Late report', reason: 'dependency-block' },

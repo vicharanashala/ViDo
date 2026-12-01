@@ -121,7 +121,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <button
               type="button"
               onClick={eveningReview.onOpen}
-              aria-label="Open the evening review"
+              aria-label="Open the daily reflection"
               className="inline-flex items-center gap-2 rounded-full bg-[var(--surface)]/80 px-4 py-1.5 text-[11px] text-[var(--muted)] shadow-xs transition-colors hover:bg-[var(--surface)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
             >
               <Moon className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />

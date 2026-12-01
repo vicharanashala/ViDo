@@ -162,7 +162,7 @@ export const EveningCheckIn: React.FC<EveningCheckInProps> = ({
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="inline-flex items-center gap-1.5 text-[10px] uppercase font-bold tracking-wider text-[var(--accent)]">
-              <Moon className="w-3.5 h-3.5" /> Evening review
+              <Moon className="w-3.5 h-3.5" /> Daily reflection
             </p>
             <h2 id="evening-check-in-title" className="text-lg font-bold text-[var(--ink)] mt-1">
               How did today sit?
@@ -173,7 +173,7 @@ export const EveningCheckIn: React.FC<EveningCheckInProps> = ({
           </div>
           <button
             onClick={onLater}
-            aria-label="Close evening review"
+            aria-label="Close daily reflection"
             className="text-[var(--muted)] hover:text-[var(--ink)] p-1 rounded-lg hover:bg-[var(--canvas)]"
           >
             <X className="w-5 h-5" />
@@ -483,7 +483,7 @@ export const EveningCheckIn: React.FC<EveningCheckInProps> = ({
             Later
           </Button>
           <Button variant="primary" size="sm" onClick={save} disabled={!mood}>
-            Save the evening
+            Wrap up the day
           </Button>
         </div>
       </div>

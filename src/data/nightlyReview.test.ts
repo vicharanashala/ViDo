@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  firstEngagedDateKey,
   followUpQuestions,
+  missedNightsToMark,
   nightlyPrompt,
   pauseUntilAfterSkips,
   reviewDateKey,
@@ -121,6 +123,47 @@ describe('pauseUntilAfterSkips', () => {
   it('does not pause before three skips', () => {
     const now = at(22);
     expect(pauseUntilAfterSkips(['2026-11-18', '2026-11-19'], [], now)).toBeNull();
+  });
+});
+
+describe('missedNightsToMark', () => {
+  it('never backfills a fresh workspace', () => {
+    expect(
+      missedNightsToMark(at(22), { answeredDateKeys: [], deferredDateKeys: [] })
+    ).toEqual([]);
+  });
+
+  it('only counts nights after the first engagement', () => {
+    expect(
+      missedNightsToMark(at(22), {
+        answeredDateKeys: ['2026-11-18'],
+        deferredDateKeys: [],
+      })
+    ).toEqual(['2026-11-19']);
+  });
+
+  it('does not re-mark nights already answered or deferred', () => {
+    expect(
+      missedNightsToMark(at(22), {
+        answeredDateKeys: ['2026-11-19'],
+        deferredDateKeys: ['2026-11-18'],
+      })
+    ).toEqual([]);
+  });
+});
+
+describe('firstEngagedDateKey', () => {
+  it('returns the earliest answered or deferred date', () => {
+    expect(
+      firstEngagedDateKey({
+        answeredDateKeys: ['2026-11-19'],
+        deferredDateKeys: ['2026-11-17', '2026-11-18'],
+      })
+    ).toBe('2026-11-17');
+  });
+
+  it('is undefined before any engagement', () => {
+    expect(firstEngagedDateKey({ answeredDateKeys: [], deferredDateKeys: [] })).toBeUndefined();
   });
 });
 

@@ -28,7 +28,7 @@ import { TrailView } from './views/TrailView';
 import { ProfileView } from './views/ProfileView';
 import { JournalView } from './views/JournalView';
 import { EveningCheckIn } from './EveningCheckIn';
-import { nightlyPrompt, pauseUntilAfterSkips } from '../../data/nightlyReview';
+import { firstEngagedDateKey, missedNightsToMark, nightlyPrompt, pauseUntilAfterSkips, reviewDateKey } from '../../data/nightlyReview';
 import {
   clearSkippedNights,
   loadPromptState,
@@ -114,6 +114,7 @@ export const WorkspaceLayout: React.FC = () => {
     [promptVersion, nightTick]
   );
   const nightlyStrip = useMemo(() => nightlyPrompt(new Date(), loadPromptState()), [promptVersion, nightTick]);
+  const reviewKey = useMemo(() => reviewDateKey(new Date()), [promptVersion, nightTick]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNightTick((value) => value + 1), 60000);
@@ -123,17 +124,15 @@ export const WorkspaceLayout: React.FC = () => {
   useEffect(() => {
     const now = new Date();
     const state = loadPromptState();
-    const answered = new Set(state.answeredDateKeys);
-    const deferred = new Set(state.deferredDateKeys);
-    for (let offset = 1; offset <= 7; offset += 1) {
-      const day = addDays(now, -offset);
-      const key = toDateKey(day);
-      if (answered.has(key) || deferred.has(key)) continue;
-      if (state.pausedUntil && key <= state.pausedUntil) continue;
-      const closeAt = addDays(day, 1);
-      closeAt.setHours(9, 0, 0, 0);
-      if (now >= closeAt) markMissedNight(key);
+    if (!firstEngagedDateKey(state)) {
+      // A fresh workspace has no history to judge; never pause before first use.
+      if (state.pausedUntil) {
+        savePausedUntil(null);
+        setPromptVersion((value) => value + 1);
+      }
+      return;
     }
+    missedNightsToMark(now, state).forEach(markMissedNight);
     const refreshed = loadPromptState();
     const skipped = [...refreshed.deferredDateKeys, ...(refreshed.missedDateKeys ?? [])];
     const pause = pauseUntilAfterSkips(skipped, refreshed.answeredDateKeys, now);
@@ -179,7 +178,7 @@ export const WorkspaceLayout: React.FC = () => {
   const handleEveningSaved = () => {
     setEveningOpen(false);
     setPromptVersion((value) => value + 1);
-    setNotice('Evening review saved.');
+    setNotice('Reflection saved.');
   };
 
   const location = useLocation();
@@ -490,7 +489,9 @@ export const WorkspaceLayout: React.FC = () => {
           onHelpClick={() => setIsHelpOpen(true)}
           onProfileClick={() => navigate('/app/profile')}
           eveningReview={
-            nightlyStrip.kind === 'none' ? undefined : { onOpen: () => setEveningOpen(true) }
+            reviewKey && nightlyStrip.reason !== 'answered'
+              ? { onOpen: () => setEveningOpen(true) }
+              : undefined
           }
         />
 
@@ -503,9 +504,9 @@ export const WorkspaceLayout: React.FC = () => {
             setSidebarOpen(false);
           }}
         >
-          <div className="relative px-4 pt-5 pb-2 sm:px-6 lg:px-8 xl:pr-36">
+          <div className="relative px-4 pt-5 pb-2 sm:px-6 lg:px-8">
             {QUICK_ADD_ROUTES.includes(location.pathname) && (
-              <div className="mx-auto w-full max-w-lg">
+              <div className="mx-auto w-full max-w-2xl">
                 <QuickAdd
                   onAdd={handleQuickAdd}
                   defaultDate={

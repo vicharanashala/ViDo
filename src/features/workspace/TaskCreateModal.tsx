@@ -195,7 +195,7 @@ export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({
             min={1}
             value={plannedMinutes}
             onChange={(event) => setPlannedMinutes(event.target.value)}
-            helperText="Used by the evening review to compare plan and actual"
+            helperText="Used by the daily reflection to compare plan and actual"
           />
 
           <Input

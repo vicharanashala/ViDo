@@ -174,7 +174,7 @@ export const JournalView: React.FC = () => {
           <BookOpen className="w-5 h-5 text-[var(--accent)]" /> Journal
         </h1>
         <p className="text-xs text-[var(--muted)] mt-1">
-          Free writing lives here. The evening review keeps its own short write-up.
+          Free writing lives here. The daily reflection keeps its own short write-up.
         </p>
       </header>
 
@@ -305,11 +305,11 @@ export const JournalView: React.FC = () => {
 
       <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-5">
         <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--muted)] flex items-center gap-1.5">
-          <Moon className="w-3.5 h-3.5" /> Evenings
+          <Moon className="w-3.5 h-3.5" /> Daily reflections
         </h2>
         {checkIns.length === 0 ? (
           <p className="text-xs text-[var(--faint)] mt-2">
-            No evening reviews yet. One appears after 9pm when you open the app.
+            No daily reflections yet. One appears after 9pm when you open the app.
           </p>
         ) : (
           <div className="mt-3 space-y-3">
