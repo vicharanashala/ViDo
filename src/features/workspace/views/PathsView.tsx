@@ -70,7 +70,7 @@ const PathGroup: React.FC<{ title: string; description: string; tasks: Task[] }>
         <h2 className="text-lg font-bold text-[var(--ink)]">{title}</h2>
         <p className="text-[11px] text-[var(--muted)]">{description}</p>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {tasks.map((task) => (
           <PathCard key={task.id} task={task} />
         ))}
@@ -85,7 +85,7 @@ export const PathsView: React.FC<PathsViewProps> = ({ tasks, reference = new Dat
   const upcoming = views.upcoming;
 
   return (
-    <div className="max-w-3xl mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
+    <div className="mx-auto w-full max-w-5xl p-4 sm:p-6 lg:p-8 space-y-6">
       <section className="rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-5 shadow-sm">
         <div className="flex items-start gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
