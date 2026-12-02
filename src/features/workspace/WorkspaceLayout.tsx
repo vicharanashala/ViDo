@@ -20,17 +20,27 @@ import { getTodayDateString } from '../../utils/dateUtils';
 import { todayISO } from '../../data/calendar';
 
 import { WorkspaceSidebar } from './WorkspaceSidebar';
-import { WorkspaceTopBar } from './WorkspaceTopBar';
+import {
+  WorkspaceTopBar,
+  StatusFilter,
+  PriorityFilter,
+} from './WorkspaceTopBar';
+import type { ListSortOption } from './board/TaskBoardColumn';
 import { HomeView } from './views/HomeView';
 import { ListView } from './views/ListView';
 import { CalendarView } from './views/CalendarView';
 import { AnalyticsView } from './views/AnalyticsView';
+import { SettingsView } from './views/SettingsView';
 import { SettingsModal } from './SettingsModal';
 import { NotFoundView } from './views/NotFoundView';
 import { TaskDetailModal } from './TaskDetailModal';
 import { TaskCreateModal } from './TaskCreateModal';
 import { useAuth } from '../auth';
 import { TeamSpaceView } from '../teams/TeamSpaceView';
+import {
+  PriorityColors,
+  DEFAULT_PRIORITY_COLORS,
+} from '../../utils/priorityColor';
 import { CreateTeamModal } from '../teams/CreateTeamModal';
 import { getTeamRepository } from '../teams/teamRepository';
 import { Team } from '../teams/types';
@@ -41,6 +51,7 @@ import {
   fetchUserTasks,
   createUserTask,
   updateUserTask,
+  deleteUserTask,
 } from '../../lib/taskStore';
 
 /**
@@ -173,10 +184,25 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
   const planningTargets = usePlanningTargets(authUser?.uid, isLive ? 'live' : 'demo');
   const categoriesState = useCategories(authUser?.uid, isLive ? 'live' : 'demo');
 
-  // Task state: for preview, use SAMPLE_TASKS. For authenticated users, fetch from NestJS backend API.
+  const DEMO_TASKS_STORAGE_KEY = 'vido_tasks_demo';
+
+  const loadPreviewTasks = (): SampleTask[] => {
+    try {
+      const saved = localStorage.getItem(DEMO_TASKS_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed as SampleTask[];
+      }
+    } catch {
+      // ignore
+    }
+    return SAMPLE_TASKS;
+  };
+
+  // Task state: for preview, use localStorage-backed SAMPLE_TASKS. For authenticated users, fetch from NestJS backend API (with localStorage fallback).
   const [tasks, setTasks] = useState<SampleTask[]>(() => {
     if (isPreview) {
-      return SAMPLE_TASKS;
+      return loadPreviewTasks();
     }
     return [];
   });
@@ -184,7 +210,7 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
   // Re-sync tasks from NestJS backend when active user changes
   useEffect(() => {
     if (isPreview) {
-      setTasks(SAMPLE_TASKS);
+      setTasks(loadPreviewTasks());
       return;
     }
     if (!authUser?.uid) {
@@ -200,13 +226,23 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
         }
       })
       .catch(() => {
-        // Handled via memory fallback
+        // Handled via localStorage/memory fallback
       });
 
     return () => {
       isCurrent = false;
     };
   }, [authUser?.uid, isPreview]);
+
+  // Persist preview tasks in browser cache
+  useEffect(() => {
+    if (!isPreview) return;
+    try {
+      localStorage.setItem(DEMO_TASKS_STORAGE_KEY, JSON.stringify(tasks));
+    } catch {
+      // ignore
+    }
+  }, [tasks, isPreview]);
 
   const [selectedTask, setSelectedTask] = useState<SampleTask | null>(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
@@ -326,6 +362,227 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
     setTimeout(() => setToastMessage(null), 3000);
   };
 
+  const handleUpdateTask = (taskId: string, updates: Partial<SampleTask>) => {
+    setTasks((prev) =>
+      prev.map((t) => (t.id === taskId ? { ...t, ...updates } : t))
+    );
+    if (selectedTask && selectedTask.id === taskId) {
+      setSelectedTask((prev) => (prev ? { ...prev, ...updates } : null));
+    }
+    if (!isPreview && authUser?.uid) {
+      void updateUserTask(taskId, updates, authUser.uid).catch(() => undefined);
+    }
+  };
+
+  const handleToggleStar = (taskId: string) => {
+    const existing = tasks.find((t) => t.id === taskId);
+    const nextStarred = existing ? !existing.starred : true;
+    setTasks((prev) =>
+      prev.map((t) => (t.id === taskId ? { ...t, starred: !t.starred } : t))
+    );
+    if (!isPreview && authUser?.uid) {
+      void updateUserTask(taskId, { starred: nextStarred }, authUser.uid).catch(() => undefined);
+    }
+  };
+
+  const handleDeleteTask = (taskId: string) => {
+    setTasks((prev) => prev.filter((t) => t.id !== taskId));
+    if (!isPreview && authUser?.uid) {
+      void deleteUserTask(taskId, authUser.uid).catch(() => undefined);
+    }
+    setToastMessage('Task deleted.');
+    setTimeout(() => setToastMessage(null), 2500);
+  };
+
+  const DEFAULT_CUSTOM_LISTS = [
+    { id: 'personal', title: 'Personal & Routine' },
+    { id: 'home', title: 'Household & Living' },
+    { id: 'work', title: 'Work & Professional' },
+  ];
+
+  const [customLists, setCustomLists] = useState(() => {
+    try {
+      const key = authUser ? `vido_custom_lists_${authUser.uid}` : 'vido_custom_lists_demo';
+      const saved = localStorage.getItem(key);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {}
+    return DEFAULT_CUSTOM_LISTS;
+  });
+
+  useEffect(() => {
+    try {
+      const key = authUser ? `vido_custom_lists_${authUser.uid}` : 'vido_custom_lists_demo';
+      localStorage.setItem(key, JSON.stringify(customLists));
+    } catch {}
+  }, [customLists, authUser?.uid]);
+
+  const handleCreateList = (title: string) => {
+    const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || `list-${Date.now()}`;
+    const id = customLists.some((l) => l.id === slug) ? `${slug}-${Date.now()}` : slug;
+    setCustomLists((prev) => [...prev, { id, title }]);
+    void categoriesState.addCategory({ name: title });
+    setToastMessage(`List "${title}" created.`);
+    setTimeout(() => setToastMessage(null), 2500);
+  };
+
+  const handleRenameList = (listId: string, newTitle: string) => {
+    setCustomLists((prev) =>
+      prev.map((l) => (l.id === listId ? { ...l, title: newTitle } : l))
+    );
+  };
+
+  const handleDeleteList = (listId: string) => {
+    setCustomLists((prev) => prev.filter((l) => l.id !== listId));
+    void categoriesState.deleteCategory(listId);
+    const fallbackListId = customLists.find((l) => l.id !== listId)?.id || 'personal';
+    const affectedIds = tasks.filter((t) => t.category === listId).map((t) => t.id);
+    setTasks((prev) =>
+      prev.map((t) => (t.category === listId ? { ...t, category: fallbackListId as any } : t))
+    );
+    if (!isPreview && authUser?.uid) {
+      affectedIds.forEach((taskId) => {
+        void updateUserTask(taskId, { category: fallbackListId as any }, authUser.uid).catch(() => undefined);
+      });
+    }
+    setToastMessage('List deleted.');
+    setTimeout(() => setToastMessage(null), 2500);
+  };
+
+  const handleAddCategory = async (params: { name: string; color?: string }) => {
+    const created = await categoriesState.addCategory(params);
+    setCustomLists((prev) =>
+      prev.some((l) => l.id === created.id) ? prev : [...prev, { id: created.id, title: created.name }]
+    );
+    return created;
+  };
+
+  const handleDeleteCategory = async (categoryId: string) => {
+    await categoriesState.deleteCategory(categoryId);
+    setCustomLists((prev) => prev.filter((l) => l.id !== categoryId));
+  };
+
+  const handleReorderLists = (newOrder: { id: string; title: string }[]) => {
+    setCustomLists(newOrder);
+  };
+
+  const handleQuickAddTask = (
+    category: string,
+    title: string,
+    options?: {
+      description?: string;
+      dueDate?: string;
+      dueTime?: string;
+      deadline?: string;
+      priority?: 'high' | 'medium' | 'low';
+      starred?: boolean;
+    }
+  ) => {
+    const newTask: SampleTask = {
+      id: `task-${Date.now()}`,
+      title: title.trim(),
+      description: options?.description?.trim() || undefined,
+      dueDate: options?.dueDate || '',
+      dueTime: options?.dueTime || undefined,
+      deadline: options?.deadline || undefined,
+      priority: options?.priority || 'low',
+      starred: Boolean(options?.starred),
+      state: 'active',
+      category: (category as any) || 'personal',
+      createdAt: new Date().toISOString(),
+    };
+    setTasks((prev) => [newTask, ...prev]);
+    if (!isPreview && authUser?.uid) {
+      void createUserTask(newTask, authUser.uid).catch(() => undefined);
+    }
+    setToastMessage(`Task "${title}" added to ${category}.`);
+    setTimeout(() => setToastMessage(null), 2500);
+  };
+
+  const handleMoveTask = (
+    taskId: string,
+    targetCategory: string,
+    targetTaskId?: string,
+    position?: 'before' | 'after'
+  ) => {
+    const movedTask = tasks.find((t) => t.id === taskId);
+    if (movedTask && movedTask.category !== targetCategory && !isPreview && authUser?.uid) {
+      void updateUserTask(taskId, { category: targetCategory as any }, authUser.uid).catch(() => undefined);
+    }
+    setTasks((prev) => {
+      const taskIndex = prev.findIndex((t) => t.id === taskId);
+      if (taskIndex === -1) return prev;
+
+      const taskToMove = prev[taskIndex];
+      const updatedTask: SampleTask = {
+        ...taskToMove,
+        category: targetCategory as any,
+      };
+
+      const withoutTask = prev.filter((t) => t.id !== taskId);
+
+      if (targetTaskId && targetTaskId !== taskId) {
+        const targetIndex = withoutTask.findIndex((t) => t.id === targetTaskId);
+        if (targetIndex !== -1) {
+          const insertIndex = position === 'after' ? targetIndex + 1 : targetIndex;
+          const next = [...withoutTask];
+          next.splice(insertIndex, 0, updatedTask);
+          return next;
+        }
+      }
+
+      const lastIndexInTarget = withoutTask.reduce(
+        (last, t, idx) => (t.category === targetCategory ? idx : last),
+        -1
+      );
+
+      if (lastIndexInTarget !== -1) {
+        const next = [...withoutTask];
+        next.splice(lastIndexInTarget + 1, 0, updatedTask);
+        return next;
+      }
+
+      return [...withoutTask, updatedTask];
+    });
+  };
+
+  const handleDeleteCompletedTasks = (columnId: string) => {
+    const idsToDelete = tasks
+      .filter((t) => t.category === columnId && t.state === 'completed')
+      .map((t) => t.id);
+    setTasks((prev) =>
+      prev.filter((t) => !(t.category === columnId && t.state === 'completed'))
+    );
+    if (!isPreview && authUser?.uid) {
+      idsToDelete.forEach((taskId) => {
+        void deleteUserTask(taskId, authUser.uid).catch(() => undefined);
+      });
+    }
+    setToastMessage('Completed tasks deleted.');
+    setTimeout(() => setToastMessage(null), 2500);
+  };
+
+  const handleCleanUpOldTasks = (columnId: string) => {
+    const isOldUncompleted = (t: SampleTask) =>
+      t.category === columnId &&
+      t.state !== 'completed' &&
+      Boolean(
+        (t.dueDate && t.dueDate < referenceDate) ||
+        (!t.dueDate && t.createdAt && t.createdAt.slice(0, 10) < referenceDate)
+      );
+    const idsToDelete = tasks.filter(isOldUncompleted).map((t) => t.id);
+    setTasks((prev) => prev.filter((t) => !isOldUncompleted(t)));
+    if (!isPreview && authUser?.uid) {
+      idsToDelete.forEach((taskId) => {
+        void deleteUserTask(taskId, authUser.uid).catch(() => undefined);
+      });
+    }
+    setToastMessage('Old uncompleted tasks cleaned up.');
+    setTimeout(() => setToastMessage(null), 2500);
+  };
+
   const handleSignOut = () => {
     if (!isPreview) {
       void signOut();
@@ -333,8 +590,53 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
     navigate('/');
   };
 
+  // Filter state for WorkspaceTopBar and HomeView
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
+  const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>('all');
+  const [globalSort, setGlobalSort] = useState<ListSortOption>('my_order');
+
+  // Custom priority colors state
+  const [priorityColors, setPriorityColors] = useState<PriorityColors>(() => {
+    try {
+      const key = authUser ? `vido_priority_colors_${authUser.uid}` : 'vido_priority_colors_demo';
+      const saved = localStorage.getItem(key);
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return DEFAULT_PRIORITY_COLORS;
+  });
+
+  useEffect(() => {
+    try {
+      const key = authUser ? `vido_priority_colors_${authUser.uid}` : 'vido_priority_colors_demo';
+      localStorage.setItem(key, JSON.stringify(priorityColors));
+    } catch {}
+  }, [priorityColors, authUser?.uid]);
+
+  const handleToggleStatusFilter = (status: StatusFilter) => {
+    setStatusFilter((prev) => (prev === status ? 'all' : status));
+  };
+
+  const handleToggleCategoryFilter = (cat: string) => {
+    setSelectedCategories((prev) =>
+      prev.includes(cat) ? prev.filter((id) => id !== cat) : [...prev, cat]
+    );
+  };
+
+  const handleTogglePriorityFilter = (pri: PriorityFilter) => {
+    setPriorityFilter((prev) => (prev === pri ? 'all' : pri));
+  };
+
+  const handleClearFilters = () => {
+    setStatusFilter('all');
+    setSelectedCategories([]);
+    setPriorityFilter('all');
+  };
+
+  const isTasksRoute = location.pathname.endsWith('/tasks') || location.pathname.endsWith('/settings');
+
   return (
-    <div className="flex flex-col min-h-screen bg-transparent text-[var(--ink)] antialiased relative">
+    <div className="flex flex-col h-screen overflow-hidden bg-transparent text-[var(--ink)] antialiased relative">
       {/* 1. Global Persistent Demo Preview Notice Bar - ONLY in Preview mode */}
       {isPreview && (
         <aside
@@ -405,7 +707,7 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
         />
 
         {/* Main Content Area */}
-        <div className="flex-1 flex flex-col min-w-0">
+        <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
           <WorkspaceTopBar
             isPreview={isPreview}
             basePath={basePath}
@@ -416,6 +718,17 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
             onToggleSidebar={handleToggleSidebar}
             onOpenSettings={() => setIsSettingsOpen(true)}
             onSignOut={handleSignOut}
+            statusFilter={statusFilter}
+            categoryFilter={selectedCategories[0] || 'all'}
+            selectedCategories={selectedCategories}
+            priorityFilter={priorityFilter}
+            onToggleStatusFilter={handleToggleStatusFilter}
+            onToggleCategoryFilter={handleToggleCategoryFilter}
+            onTogglePriorityFilter={handleTogglePriorityFilter}
+            onClearFilters={handleClearFilters}
+            customLists={customLists}
+            globalSort={globalSort}
+            onGlobalSortChange={setGlobalSort}
             onRespondInvitation={async (invitationId, accept) => {
               const repo = getTeamRepository();
               await repo.respondToInvitation(invitationId, accept, user);
@@ -425,7 +738,7 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
             }}
           />
 
-          <main className="flex-1 overflow-y-auto">
+          <main className={`flex-1 min-h-0 flex flex-col ${isTasksRoute ? 'overflow-hidden' : 'overflow-y-auto'}`}>
             <Routes>
               <Route
                 index
@@ -462,9 +775,28 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
                     now={isPreview ? PREVIEW_NOW : undefined}
                     initialTab="tasks"
                     initialStatus="all"
+                    statusFilter={statusFilter}
+                    selectedCategories={selectedCategories}
+                    priorityFilter={priorityFilter}
+                    priorityColors={priorityColors}
+                    onStatusFilterChange={setStatusFilter}
+                    onClearFilters={handleClearFilters}
                     onTaskClick={handleTaskClick}
                     onToggleTask={handleToggleTask}
                     onNewTaskClick={() => setIsCreateOpen(true)}
+                    onUpdateTask={handleUpdateTask}
+                    onDeleteTask={handleDeleteTask}
+                    onToggleStar={handleToggleStar}
+                    onQuickAddTask={handleQuickAddTask}
+                    customLists={customLists}
+                    onCreateList={handleCreateList}
+                    onRenameList={handleRenameList}
+                    onDeleteList={handleDeleteList}
+                    onReorderLists={handleReorderLists}
+                    onMoveTask={handleMoveTask}
+                    onDeleteCompletedTasks={handleDeleteCompletedTasks}
+                    onCleanUpOldTasks={handleCleanUpOldTasks}
+                    globalSort={globalSort}
                   />
                 }
               />
@@ -580,17 +912,18 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
               <Route
                 path="settings"
                 element={
-                  <HomeView
-                    isPreview={isPreview}
-                    basePath={basePath}
+                  <SettingsView
+                    priorityColors={priorityColors}
+                    onUpdatePriorityColors={setPriorityColors}
                     user={user}
-                    tasks={tasks}
+                    isPreview={isPreview}
                     categories={categoriesState.categories}
-                    dashboard={dashboard}
-                    initialTab="dashboard"
-                    onTaskClick={handleTaskClick}
-                    onToggleTask={handleToggleTask}
-                    onNewTaskClick={() => setIsCreateOpen(true)}
+                    onAddCategory={handleAddCategory}
+                    onDeleteCategory={handleDeleteCategory}
+                    customLists={customLists}
+                    onCreateList={handleCreateList}
+                    onRenameList={handleRenameList}
+                    onDeleteList={handleDeleteList}
                   />
                 }
               />
@@ -607,9 +940,15 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
         isPreview={isPreview}
         user={user}
         categories={categoriesState.categories}
-        onAddCategory={categoriesState.addCategory}
-        onDeleteCategory={categoriesState.deleteCategory}
+        onAddCategory={handleAddCategory}
+        onDeleteCategory={handleDeleteCategory}
         onSignOut={handleSignOut}
+        priorityColors={priorityColors}
+        onUpdatePriorityColors={setPriorityColors}
+        customLists={customLists}
+        onCreateList={handleCreateList}
+        onRenameList={handleRenameList}
+        onDeleteList={handleDeleteList}
       />
 
       <TaskDetailModal
@@ -629,7 +968,7 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
         onCreateTask={handleCreateTask}
         now={isPreview ? PREVIEW_NOW : undefined}
         categories={categoriesState.categories}
-        onAddCategory={categoriesState.addCategory}
+        onAddCategory={handleAddCategory}
       />
 
       <CreateTeamModal

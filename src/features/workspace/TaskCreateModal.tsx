@@ -43,7 +43,7 @@ export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({
   const [description, setDescription] = useState('');
   const [dueDate, setDueDate] = useState(() => initialDueDate || todayStr);
   const [dueTime, setDueTime] = useState(() => initialDueTime ?? getDefaultDueTime());
-  const [priority, setPriority] = useState<'high' | 'medium' | 'low' | ''>('medium');
+  const [priority, setPriority] = useState<'high' | 'medium' | 'low' | ''>('low');
   const [category, setCategory] = useState<string>('personal');
   const [isAddingCategory, setIsAddingCategory] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
@@ -112,7 +112,7 @@ export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({
     setDescription('');
     setDueDate(todayStr);
     setDueTime(getDefaultDueTime());
-    setPriority('medium');
+    setPriority('low');
     setCategory('personal');
 
     onClose();
