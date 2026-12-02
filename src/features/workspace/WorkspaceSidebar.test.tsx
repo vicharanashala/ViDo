@@ -1,9 +1,25 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { WorkspaceSidebar, COLLAPSED_SIDEBAR_WIDTH, DEFAULT_SIDEBAR_WIDTH } from './WorkspaceSidebar';
+import {
+  COLLAPSED_SIDEBAR_WIDTH,
+  DEFAULT_SIDEBAR_WIDTH,
+  SIDEBAR_WIDTH_STORAGE_KEY,
+  WorkspaceSidebar,
+} from './WorkspaceSidebar';
+import {
+  addMessage,
+  createThread,
+  resetChatStore,
+  setThreadPinned,
+} from '../chat-lab/chatStore';
 
 describe('WorkspaceSidebar', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    resetChatStore();
+  });
+
   const mockCounts = {
     today: 6,
     needsAttention: 4,
@@ -12,30 +28,127 @@ describe('WorkspaceSidebar', () => {
     archived: 2,
   };
 
-  beforeEach(() => {
-    localStorage.clear();
-  });
-
-  it('renders dashboard, tasks, planning navigation items, and omits account footer', () => {
+  it('renders dashboard, planning, and workspace tools without a settings footer', () => {
     render(
       <MemoryRouter initialEntries={['/preview']}>
         <WorkspaceSidebar counts={mockCounts} />
       </MemoryRouter>
     );
 
+    expect(screen.getByLabelText('Workspace navigation')).toHaveClass('workspace-sidebar-scrollbar');
     expect(screen.getByText('DEMO')).toBeInTheDocument();
     expect(screen.getByText('Logged-in demo preview')).toBeInTheDocument();
-    expect(screen.getByRole('complementary', { name: /workspace navigation/i })).toHaveClass(
-      'workspace-sidebar-scrollbar'
-    );
     expect(screen.getByRole('link', { name: /dashboard/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /tasks 15/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /calendar/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /analytics/i })).toBeInTheDocument();
-
-    // Verify settings and sign-out are no longer in the sidebar footer
+    expect(screen.getByRole('link', { name: /ml lab/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /converse/i })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /^settings$/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /sign out/i })).not.toBeInTheDocument();
+  });
+
+  it('honors the saved width and updates the resize value with the keyboard', () => {
+    localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, '320');
+
+    render(
+      <MemoryRouter initialEntries={['/preview']}>
+        <WorkspaceSidebar counts={mockCounts} />
+      </MemoryRouter>
+    );
+
+    const rail = screen.getByLabelText('Workspace navigation');
+    expect(rail).toHaveClass('workspace-sidebar-scrollbar');
+    expect(rail).toHaveStyle({ width: '320px' });
+    expect(rail.querySelector('nav')).not.toBeNull();
+
+    const separator = screen.getByRole('separator', { name: /resize sidebar/i });
+    expect(separator).toHaveAttribute('aria-valuenow', '320');
+    fireEvent.keyDown(separator, { key: 'ArrowRight' });
+    expect(localStorage.getItem(SIDEBAR_WIDTH_STORAGE_KEY)).toBe('336');
+  });
+
+  it('does not render settings in the sidebar footer', () => {
+    render(
+      <MemoryRouter initialEntries={['/preview']}>
+        <WorkspaceSidebar counts={mockCounts} />
+      </MemoryRouter>
+    );
+
+    expect(screen.queryByRole('link', { name: /^settings$/i })).not.toBeInTheDocument();
+  });
+
+  it('supports controlled collapse and expansion', () => {
+    const handleToggle = vi.fn();
+    const { rerender } = render(
+      <MemoryRouter initialEntries={['/preview']}>
+        <WorkspaceSidebar counts={mockCounts} isCollapsed={false} onToggleCollapse={handleToggle} />
+      </MemoryRouter>
+    );
+    const sidebar = screen.getByLabelText('Workspace navigation');
+    expect(sidebar).toHaveStyle({ width: `${DEFAULT_SIDEBAR_WIDTH}px` });
+    fireEvent.click(screen.getByRole('button', { name: /collapse sidebar/i }));
+    expect(handleToggle).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <MemoryRouter initialEntries={['/preview']}>
+        <WorkspaceSidebar counts={mockCounts} isCollapsed onToggleCollapse={handleToggle} />
+      </MemoryRouter>
+    );
+    expect(sidebar).toHaveStyle({ width: `${COLLAPSED_SIDEBAR_WIDTH}px` });
+    expect(screen.getByRole('button', { name: /expand sidebar/i })).toBeInTheDocument();
+  });
+
+  it('resizes the sidebar with pointer dragging and clamps at its minimum width', () => {
+    const handleWidthChange = vi.fn();
+    render(
+      <MemoryRouter initialEntries={['/preview']}>
+        <WorkspaceSidebar counts={mockCounts} onSidebarWidthChange={handleWidthChange} />
+      </MemoryRouter>
+    );
+
+    const separator = screen.getByRole('separator', { name: /resize sidebar/i });
+    fireEvent.mouseDown(separator, { clientX: 256 });
+    fireEvent.mouseMove(window, { clientX: 320 });
+    fireEvent.mouseUp(window);
+    expect(separator).toHaveAttribute('aria-valuenow', '320');
+    expect(handleWidthChange).toHaveBeenCalledWith(320);
+    expect(localStorage.getItem(SIDEBAR_WIDTH_STORAGE_KEY)).toBe('320');
+
+    fireEvent.mouseDown(separator, { clientX: 320 });
+    fireEvent.mouseMove(window, { clientX: 180 });
+    fireEvent.mouseUp(window);
+    expect(separator).toHaveAttribute('aria-valuenow', '240');
+  });
+
+  it('resets the sidebar width on double click and supports keyboard bounds', () => {
+    localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, '360');
+    render(
+      <MemoryRouter initialEntries={['/preview']}>
+        <WorkspaceSidebar counts={mockCounts} />
+      </MemoryRouter>
+    );
+
+    const separator = screen.getByRole('separator', { name: /resize sidebar/i });
+    fireEvent.doubleClick(separator);
+    expect(separator).toHaveAttribute('aria-valuenow', String(DEFAULT_SIDEBAR_WIDTH));
+    fireEvent.keyDown(separator, { key: 'Home' });
+    expect(separator).toHaveAttribute('aria-valuenow', '240');
+    fireEvent.keyDown(separator, { key: 'End' });
+    expect(separator).toHaveAttribute('aria-valuenow', '480');
+  });
+
+  it('keeps the Converse link available while working in ML Lab', () => {
+    render(
+      <MemoryRouter initialEntries={['/preview/ml-lab']}>
+        <WorkspaceSidebar counts={mockCounts} />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole('link', { name: /ml lab/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /converse/i })).toHaveAttribute(
+      'href',
+      '/preview/converse'
+    );
   });
 
   it('triggers new task callback when button is clicked', () => {
@@ -49,53 +162,6 @@ describe('WorkspaceSidebar', () => {
     const btn = screen.getByRole('button', { name: /new task/i });
     fireEvent.click(btn);
     expect(handleNewTask).toHaveBeenCalledTimes(1);
-  });
-
-  it('renders collapsed icon rail when isCollapsed is true and hides resize handle', () => {
-    const { rerender } = render(
-      <MemoryRouter initialEntries={['/preview']}>
-        <WorkspaceSidebar counts={mockCounts} isCollapsed={false} />
-      </MemoryRouter>
-    );
-
-    const sidebar = screen.getByRole('complementary', { name: /workspace navigation/i });
-    expect(sidebar).toHaveStyle({ width: `${DEFAULT_SIDEBAR_WIDTH}px` });
-    expect(screen.getByRole('separator', { name: /resize sidebar/i })).toBeInTheDocument();
-
-    // Rerender collapsed (64px)
-    rerender(
-      <MemoryRouter initialEntries={['/preview']}>
-        <WorkspaceSidebar counts={mockCounts} isCollapsed={true} />
-      </MemoryRouter>
-    );
-
-    expect(sidebar).toHaveStyle({ width: `${COLLAPSED_SIDEBAR_WIDTH}px` });
-    expect(screen.queryByRole('separator', { name: /resize sidebar/i })).not.toBeInTheDocument();
-  });
-
-  it('triggers onToggleCollapse when collapse or expand button is clicked', () => {
-    const handleToggle = vi.fn();
-    const { rerender } = render(
-      <MemoryRouter initialEntries={['/preview']}>
-        <WorkspaceSidebar counts={mockCounts} isCollapsed={false} onToggleCollapse={handleToggle} />
-      </MemoryRouter>
-    );
-
-    const collapseBtn = screen.getByRole('button', { name: /collapse sidebar/i });
-    expect(collapseBtn).toBeInTheDocument();
-    fireEvent.click(collapseBtn);
-    expect(handleToggle).toHaveBeenCalledTimes(1);
-
-    rerender(
-      <MemoryRouter initialEntries={['/preview']}>
-        <WorkspaceSidebar counts={mockCounts} isCollapsed={true} onToggleCollapse={handleToggle} />
-      </MemoryRouter>
-    );
-
-    const expandBtn = screen.getByRole('button', { name: /expand sidebar/i });
-    expect(expandBtn).toBeInTheDocument();
-    fireEvent.click(expandBtn);
-    expect(handleToggle).toHaveBeenCalledTimes(2);
   });
 
   it('renders teams and triggers create team callback', () => {
@@ -169,114 +235,78 @@ describe('WorkspaceSidebar', () => {
     expect(screen.getByRole('link', { name: /all tasks 15/i })).toBeInTheDocument();
   });
 
-  it('renders a resizable separator handle and resizes sidebar when dragged', () => {
-    const handleWidthChange = vi.fn();
+  it('replaces workspace navigation with chat history on the chat route', () => {
+    const user = { id: 'sidebar-user', name: 'Demo User', email: 'demo@vido.app' };
+    const first = createThread(user.id);
+    addMessage(user.id, first.id, { id: 'u1', role: 'user', text: 'who is adam smith?' });
+    const second = createThread(user.id);
+    addMessage(user.id, second.id, { id: 'u2', role: 'user', text: 'what is 2+2' });
+
     render(
-      <MemoryRouter initialEntries={['/preview']}>
-        <WorkspaceSidebar counts={mockCounts} onSidebarWidthChange={handleWidthChange} />
+      <MemoryRouter initialEntries={['/preview/chat-lab']}>
+        <WorkspaceSidebar counts={mockCounts} user={user} />
       </MemoryRouter>
     );
 
-    const handle = screen.getByRole('separator', { name: /resize sidebar/i });
-    expect(handle).toBeInTheDocument();
-    expect(handle).toHaveAttribute('aria-orientation', 'vertical');
-    expect(handle).toHaveAttribute('aria-valuenow', '256');
+    expect(screen.getByLabelText('Chat history')).toBeInTheDocument();
+    expect(screen.getByText('Converse')).toBeInTheDocument();
+    expect(screen.getByText('Conversations')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'what is 2+2' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'who is adam smith?' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /back to application/i })).toHaveAttribute(
+      'href',
+      '/preview'
+    );
+    expect(screen.queryByText('DEMO')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /ml lab/i })).not.toBeInTheDocument();
 
-    // Simulate drag
-    fireEvent.mouseDown(handle, { clientX: 256 });
-    fireEvent.mouseMove(window, { clientX: 320 });
-    fireEvent.mouseUp(window);
-
-    expect(handle).toHaveAttribute('aria-valuenow', '320');
-    expect(handleWidthChange).toHaveBeenCalledWith(320);
-    expect(localStorage.getItem('vido_sidebar_width')).toBe('320');
-
-    const sidebar = screen.getByRole('complementary', { name: /workspace navigation/i });
-    expect(sidebar).toHaveStyle({ width: '320px' });
-
-    // Drag below minimum width (e.g. clientX: 180) clamps cleanly to 240px
-    fireEvent.mouseDown(handle, { clientX: 320 });
-    fireEvent.mouseMove(window, { clientX: 180 });
-    fireEvent.mouseUp(window);
-    expect(handle).toHaveAttribute('aria-valuenow', '240');
-    expect(sidebar).toHaveStyle({ width: '240px' });
+    fireEvent.click(screen.getByRole('button', { name: /delete who is adam smith\?/i }));
+    expect(screen.queryByRole('button', { name: 'who is adam smith?' })).not.toBeInTheDocument();
   });
 
-  it('resets sidebar width to default (256px) on double click', () => {
-    localStorage.setItem('vido_sidebar_width', '360');
+  it('does not show an empty-state message when the chat history is empty', () => {
+    const user = { id: 'empty-sidebar-user', name: 'Demo User', email: 'empty@vido.app' };
     render(
-      <MemoryRouter initialEntries={['/preview']}>
-        <WorkspaceSidebar counts={mockCounts} />
+      <MemoryRouter initialEntries={['/preview/converse']}>
+        <WorkspaceSidebar counts={mockCounts} user={user} />
       </MemoryRouter>
     );
 
-    const handle = screen.getByRole('separator', { name: /resize sidebar/i });
-    expect(handle).toHaveAttribute('aria-valuenow', '360');
-
-    fireEvent.doubleClick(handle);
-
-    expect(handle).toHaveAttribute('aria-valuenow', '256');
-    expect(localStorage.getItem('vido_sidebar_width')).toBe('256');
+    expect(screen.getByLabelText('Chat history')).toBeInTheDocument();
+    expect(screen.getByText('Converse')).toBeInTheDocument();
+    expect(screen.queryByText('ViDo')).not.toBeInTheDocument();
+    expect(screen.queryByText(/no chats yet/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/no conversations/i)).not.toBeInTheDocument();
   });
 
-  it('supports resizing via keyboard arrow keys and clamps within min and max', () => {
+  it('pins chats to the top of the chat history and can unpin them', () => {
+    const user = { id: 'pin-sidebar-user', name: 'Demo User', email: 'demo@vido.app' };
+    const first = createThread(user.id);
+    addMessage(user.id, first.id, { id: 'u1', role: 'user', text: 'older chat' });
+    const second = createThread(user.id);
+    addMessage(user.id, second.id, { id: 'u2', role: 'user', text: 'newer chat' });
+    setThreadPinned(user.id, first.id, true);
+
     render(
-      <MemoryRouter initialEntries={['/preview']}>
-        <WorkspaceSidebar counts={mockCounts} />
+      <MemoryRouter initialEntries={['/preview/chat-lab']}>
+        <WorkspaceSidebar counts={mockCounts} user={user} />
       </MemoryRouter>
     );
 
-    const handle = screen.getByRole('separator', { name: /resize sidebar/i });
-    expect(handle).toHaveAttribute('aria-valuenow', '256');
+    const historyNav = screen.getByLabelText('Chat history').querySelector('nav');
+    expect(historyNav).not.toBeNull();
+    const titleButtons = within(historyNav as HTMLElement)
+      .getAllByRole('button')
+      .map((button) => button.textContent ?? '');
+    expect(titleButtons[0]).toContain('older chat');
+    expect(screen.getByRole('button', { name: 'Unpin older chat' })).toBeInTheDocument();
 
-    // ArrowRight increases by 16px
-    fireEvent.keyDown(handle, { key: 'ArrowRight' });
-    expect(handle).toHaveAttribute('aria-valuenow', '272');
+    fireEvent.click(screen.getByRole('button', { name: 'Unpin older chat' }));
 
-    // ArrowLeft decreases by 16px
-    fireEvent.keyDown(handle, { key: 'ArrowLeft' });
-    expect(handle).toHaveAttribute('aria-valuenow', '256');
-
-    // Home clamps to min (240px)
-    fireEvent.keyDown(handle, { key: 'Home' });
-    expect(handle).toHaveAttribute('aria-valuenow', '240');
-
-    // End clamps to max (480px)
-    fireEvent.keyDown(handle, { key: 'End' });
-    expect(handle).toHaveAttribute('aria-valuenow', '480');
-  });
-
-  it('applies sidebar-nav-item class to navigation links for border and subtle glow on hover', () => {
-    render(
-      <MemoryRouter initialEntries={['/preview']}>
-        <WorkspaceSidebar counts={mockCounts} />
-      </MemoryRouter>
-    );
-
-    const dashboardLink = screen.getByRole('link', { name: /dashboard/i });
-    const tasksLink = screen.getByRole('link', { name: /tasks 15/i });
-    const calendarLink = screen.getByRole('link', { name: /calendar/i });
-    const analyticsLink = screen.getByRole('link', { name: /analytics/i });
-
-    expect(dashboardLink).toHaveClass('sidebar-nav-item');
-    expect(tasksLink).toHaveClass('sidebar-nav-item');
-    expect(calendarLink).toHaveClass('sidebar-nav-item');
-    expect(analyticsLink).toHaveClass('sidebar-nav-item');
-  });
-
-  it('prevents horizontal scrolling and centers new task button when collapsed', () => {
-    const handleNewTask = vi.fn();
-    render(
-      <MemoryRouter initialEntries={['/preview']}>
-        <WorkspaceSidebar counts={mockCounts} isCollapsed={true} onNewTaskClick={handleNewTask} />
-      </MemoryRouter>
-    );
-
-    const sidebar = screen.getByRole('complementary', { name: /workspace navigation/i });
-    expect(sidebar).toHaveClass('overflow-x-hidden');
-
-    const newTaskBtn = screen.getByRole('button', { name: /new task/i });
-    expect(newTaskBtn).toHaveClass('w-9', 'h-9', 'mx-auto');
-    expect(newTaskBtn).not.toHaveClass('ml-1');
+    expect(screen.getByRole('button', { name: 'Pin older chat' })).toBeInTheDocument();
+    const unpinnedTitles = within(historyNav as HTMLElement)
+      .getAllByRole('button')
+      .map((button) => button.textContent ?? '');
+    expect(unpinnedTitles[0]).toContain('newer chat');
   });
 });

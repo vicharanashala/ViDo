@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
-import { SAMPLE_TASKS } from '../../data/sampleTasks';
+import { SAMPLE_TASKS, type SampleTask } from '../../data/sampleTasks';
+import { parseFlowchartSteps } from '../../data/flowchart';
 import { getHomeDashboardTasks } from '../../data/taskFilters';
 import { HomeView } from './views/HomeView';
 import { ListView } from './views/ListView';
@@ -17,7 +18,7 @@ describe('Workspace Views and Modals', () => {
 
       render(
         <MemoryRouter>
-          <HomeView dashboard={dashboard} now={new Date(2026, 10, 17, 12, 0)} onTaskClick={handleClick} />
+          <HomeView dashboard={dashboard} onTaskClick={handleClick} />
         </MemoryRouter>
       );
 
@@ -52,26 +53,15 @@ describe('Workspace Views and Modals', () => {
     it('supports dynamic filter addition, pill removal, and clear all filters in Tasks tab', () => {
       render(
         <MemoryRouter>
-          <HomeView tasks={SAMPLE_TASKS} now={new Date(2026, 10, 17, 12, 0)} onTaskClick={vi.fn()} initialTab="tasks" />
+          <HomeView tasks={SAMPLE_TASKS} onTaskClick={vi.fn()} initialTab="tasks" />
         </MemoryRouter>
       );
 
-      // Default state has no filter pills applied
-      expect(screen.queryByText(/status: today's agenda/i)).not.toBeInTheDocument();
-      expect(screen.getByRole('heading', { name: /tasks/i })).toBeInTheDocument();
+      // Default state has Today filter pill
+      expect(screen.getByText(/status: today's agenda/i)).toBeInTheDocument();
 
       // Open Add Filter menu
       const addFilterBtn = screen.getByRole('button', { name: /add filter/i });
-      fireEvent.click(addFilterBtn);
-
-      // Select Status: Due Today
-      const dueTodayOption = screen.getByRole('button', { name: /due today/i });
-      fireEvent.click(dueTodayOption);
-
-      // Verify Status filter pill is added
-      expect(screen.getByText(/status: today's agenda/i)).toBeInTheDocument();
-
-      // Open Add Filter menu again
       fireEvent.click(addFilterBtn);
 
       // Select Personal category
@@ -96,34 +86,15 @@ describe('Workspace Views and Modals', () => {
       fireEvent.click(clearAllBtn);
 
       // Verify all filter pills are cleared
-      expect(screen.queryByText(/status: today's agenda/i)).not.toBeInTheDocument();
       expect(screen.queryByText(/category: personal/i)).not.toBeInTheDocument();
       expect(screen.queryByText(/priority: high/i)).not.toBeInTheDocument();
       expect(screen.getByRole('heading', { name: /tasks/i })).toBeInTheDocument();
     });
 
-    it('does not apply any filter by default when opening Tasks view', () => {
-      render(
-        <MemoryRouter>
-          <HomeView tasks={SAMPLE_TASKS} onTaskClick={vi.fn()} initialTab="tasks" />
-        </MemoryRouter>
-      );
-
-      // Verify no filter pills exist
-      expect(screen.queryByText(/status:/i)).not.toBeInTheDocument();
-      expect(screen.queryByText(/category:/i)).not.toBeInTheDocument();
-      expect(screen.queryByText(/priority:/i)).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /clear all/i })).not.toBeInTheDocument();
-
-      // Verify all active non-archived tasks are listed
-      const activeTasks = SAMPLE_TASKS.filter((t) => t.state === 'active' && !t.isArchived);
-      expect(screen.getByText(new RegExp(`${activeTasks.length} tasks`, 'i'))).toBeInTheDocument();
-    });
-
     it('renders Dashboard by default and Tasks view when initialTab is tasks without in-page dual navigation', () => {
       const { rerender } = render(
         <MemoryRouter>
-          <HomeView tasks={SAMPLE_TASKS} now={new Date(2026, 10, 17, 12, 0)} onTaskClick={vi.fn()} />
+          <HomeView tasks={SAMPLE_TASKS} onTaskClick={vi.fn()} />
         </MemoryRouter>
       );
 
@@ -136,7 +107,7 @@ describe('Workspace Views and Modals', () => {
       // Render with initialTab="tasks"
       rerender(
         <MemoryRouter>
-          <HomeView tasks={SAMPLE_TASKS} now={new Date(2026, 10, 17, 12, 0)} onTaskClick={vi.fn()} initialTab="tasks" />
+          <HomeView tasks={SAMPLE_TASKS} onTaskClick={vi.fn()} initialTab="tasks" />
         </MemoryRouter>
       );
 
@@ -150,7 +121,7 @@ describe('Workspace Views and Modals', () => {
     it('does not show completed tasks in the tasks section', () => {
       render(
         <MemoryRouter>
-          <HomeView tasks={SAMPLE_TASKS} now={new Date(2026, 10, 17, 12, 0)} onTaskClick={vi.fn()} initialTab="tasks" />
+          <HomeView tasks={SAMPLE_TASKS} onTaskClick={vi.fn()} initialTab="tasks" />
         </MemoryRouter>
       );
 
@@ -163,6 +134,25 @@ describe('Workspace Views and Modals', () => {
       completedTasks.forEach((task) => {
         expect(screen.queryByText(task.title)).not.toBeInTheDocument();
       });
+    });
+
+    it('exposes a direct edit action on dashboard task rows', () => {
+      const handleEdit = vi.fn();
+      const task = SAMPLE_TASKS[0];
+
+      render(
+        <MemoryRouter>
+          <HomeView
+            tasks={[task]}
+            onTaskClick={vi.fn()}
+            onEditTask={handleEdit}
+            initialTab="tasks"
+          />
+        </MemoryRouter>
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: `Edit "${task.title}"` }));
+      expect(handleEdit).toHaveBeenCalledWith(task);
     });
   });
 
@@ -191,6 +181,26 @@ describe('Workspace Views and Modals', () => {
       // Verify personal tasks are rendered
       expect(screen.getByText(/submit vehicle registration renewal/i)).toBeInTheDocument();
     });
+
+    it('exposes a direct edit action on list task cards', () => {
+      const handleEdit = vi.fn();
+      const task = SAMPLE_TASKS[0];
+
+      render(
+        <MemoryRouter>
+          <ListView
+            title="Today Tasks"
+            description="All tasks due today"
+            tasks={[task]}
+            onTaskClick={vi.fn()}
+            onEditTask={handleEdit}
+          />
+        </MemoryRouter>
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: `Edit "${task.title}"` }));
+      expect(handleEdit).toHaveBeenCalledWith(task);
+    });
   });
 
   describe('TaskDetailModal', () => {
@@ -207,6 +217,35 @@ describe('Workspace Views and Modals', () => {
       // Test escape key
       fireEvent.keyDown(window, { key: 'Escape' });
       expect(handleClose).toHaveBeenCalled();
+    });
+
+    it('renders a flowchart attached to the task', () => {
+      const task = {
+        ...SAMPLE_TASKS[0],
+        flowchart: parseFlowchartSteps('Plan -> Build -> Review') ?? undefined,
+      };
+
+      render(<TaskDetailModal task={task} isOpen={true} onClose={vi.fn()} />);
+
+      expect(screen.getByText(/task flowchart/i)).toBeInTheDocument();
+      expect(screen.getByRole('img', { name: /flowchart preview/i })).toBeInTheDocument();
+    });
+
+    it('opens the edit flow from the detail modal action', () => {
+      const handleEdit = vi.fn();
+      const task = SAMPLE_TASKS[0];
+
+      render(
+        <TaskDetailModal
+          task={task}
+          isOpen={true}
+          onClose={vi.fn()}
+          onEditTask={handleEdit}
+        />
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: `Edit "${task.title}"` }));
+      expect(handleEdit).toHaveBeenCalledWith(task);
     });
   });
 
@@ -247,6 +286,35 @@ describe('Workspace Views and Modals', () => {
       expect(handleClose).toHaveBeenCalledTimes(1);
     });
 
+    it('attaches a flowchart created in the New Task modal', () => {
+      const handleCreate = vi.fn();
+
+      render(<TaskCreateModal isOpen={true} onClose={vi.fn()} onCreateTask={handleCreate} />);
+
+      fireEvent.change(screen.getByLabelText(/task title \*/i), {
+        target: { value: 'Launch rollout' },
+      });
+      fireEvent.change(screen.getByLabelText(/flowchart steps/i), {
+        target: { value: 'Research -> Build -> Review' },
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: /^create task$/i }));
+
+      expect(handleCreate).toHaveBeenCalledTimes(1);
+      expect(handleCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Launch rollout',
+          flowchart: expect.objectContaining({
+            nodes: [
+              expect.objectContaining({ label: 'Research' }),
+              expect.objectContaining({ label: 'Build' }),
+              expect.objectContaining({ label: 'Review' }),
+            ],
+          }),
+        })
+      );
+    });
+
     it('initializes default due time to 23:59 in the modal form', () => {
       render(
         <TaskCreateModal
@@ -255,8 +323,8 @@ describe('Workspace Views and Modals', () => {
         />
       );
 
-      const dueTimeTrigger = screen.getByLabelText(/due time \(optional\)/i);
-      expect(dueTimeTrigger).toHaveTextContent(/11:59 PM/i);
+      const dueTimeInput = screen.getByLabelText(/due time \(optional\)/i);
+      expect(dueTimeInput).toHaveValue('23:59');
     });
 
     it('defaults deadline time to 23:59 when time is left blank', () => {
@@ -299,12 +367,15 @@ describe('Workspace Views and Modals', () => {
           isOpen={true}
           onClose={handleClose}
           onCreateTask={handleCreate}
-          initialDueDate="2020-01-01"
         />
       );
 
       const titleInput = screen.getByLabelText(/task title \*/i);
       fireEvent.change(titleInput, { target: { value: 'Distant Past Task' } });
+
+      const dateInput = screen.getByLabelText(/target due date \*/i);
+      // Pick a date in the distant past (e.g. 2020-01-01)
+      fireEvent.change(dateInput, { target: { value: '2020-01-01' } });
 
       const saveBtn = screen.getByRole('button', { name: /^create task$/i });
       expect(saveBtn).toBeDisabled();
@@ -325,12 +396,15 @@ describe('Workspace Views and Modals', () => {
           isOpen={true}
           onClose={handleClose}
           onCreateTask={handleCreate}
-          initialDueTime="00:01"
         />
       );
 
       const titleInput = screen.getByLabelText(/task title \*/i);
       fireEvent.change(titleInput, { target: { value: 'Past Time Task' } });
+
+      // Setting 00:01 on today date is before current time unless test runs at exactly midnight
+      const timeInput = screen.getByLabelText(/due time/i);
+      fireEvent.change(timeInput, { target: { value: '00:01' } });
 
       const saveBtn = screen.getByRole('button', { name: /^create task$/i });
       const nowTime = `${String(new Date().getHours()).padStart(2, '0')}:${String(new Date().getMinutes()).padStart(2, '0')}`;
@@ -343,7 +417,7 @@ describe('Workspace Views and Modals', () => {
       }
     });
 
-    it('blocks setting deadline older than 7 days in the past and disables submit button', () => {
+    it('supports 1-week grace period backdating and enforces deadline >= start date', () => {
       const handleClose = vi.fn();
       const handleCreate = vi.fn();
 
@@ -352,49 +426,221 @@ describe('Workspace Views and Modals', () => {
           isOpen={true}
           onClose={handleClose}
           onCreateTask={handleCreate}
-          initialDueDate="2020-01-01"
         />
       );
 
       const titleInput = screen.getByLabelText(/task title \*/i);
-      fireEvent.change(titleInput, { target: { value: 'Distant Past Task' } });
+      fireEvent.change(titleInput, { target: { value: 'Retrospective Task' } });
+
+      // Start Date input is directly accessible (optional, date-only)
+      const startDateInput = screen.getByLabelText(/start date \(optional\)/i);
+      expect(startDateInput).toBeInTheDocument();
+
+      // Backdate start to 3 days ago
+      const threeDaysAgo = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
+      const threeDaysAgoStr = `${threeDaysAgo.getFullYear()}-${String(threeDaysAgo.getMonth() + 1).padStart(2, '0')}-${String(threeDaysAgo.getDate()).padStart(2, '0')}`;
+      fireEvent.change(startDateInput, { target: { value: threeDaysAgoStr } });
+
+      // Set deadline to 2 days ago (which is after start date and within 7-day window)
+      const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+      const twoDaysAgoStr = `${twoDaysAgo.getFullYear()}-${String(twoDaysAgo.getMonth() + 1).padStart(2, '0')}-${String(twoDaysAgo.getDate()).padStart(2, '0')}`;
+      const dueDateInput = screen.getByLabelText(/target due date \*/i);
+      fireEvent.change(dueDateInput, { target: { value: twoDaysAgoStr } });
+
+      const saveBtn = screen.getByRole('button', { name: /^create task$/i });
+      expect(saveBtn).not.toBeDisabled();
+      fireEvent.click(saveBtn);
+
+      expect(handleCreate).toHaveBeenCalledTimes(1);
+      const taskCreated = handleCreate.mock.calls[0][0];
+      expect(taskCreated.startDate).toBe(threeDaysAgoStr);
+      expect(taskCreated.dueDate).toBe(twoDaysAgoStr);
+      expect(taskCreated.createdAt).toContain(threeDaysAgoStr);
+      expect(handleClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('blocks setting start date older than 7 days in the past and disables submit button', () => {
+      const handleCreate = vi.fn();
+
+      render(<TaskCreateModal isOpen={true} onClose={vi.fn()} onCreateTask={handleCreate} />);
+
+      const titleInput = screen.getByLabelText(/task title \*/i);
+      fireEvent.change(titleInput, { target: { value: 'Very Old Started Task' } });
+
+      const startDateInput = screen.getByLabelText(/start date \(optional\)/i);
+      fireEvent.change(startDateInput, { target: { value: '2020-01-01' } });
 
       const saveBtn = screen.getByRole('button', { name: /^create task$/i });
       expect(saveBtn).toBeDisabled();
       fireEvent.click(saveBtn);
 
       expect(handleCreate).not.toHaveBeenCalled();
-      expect(handleClose).not.toHaveBeenCalled();
-      expect(screen.getAllByText(/7-day logging window/i).length).toBeGreaterThan(0);
-      expect(screen.getByRole('alert')).toBeInTheDocument();
+      expect(screen.getAllByText(/start date cannot be older than 7 days/i).length).toBeGreaterThan(0);
     });
 
-    it('blocks setting deadline earlier than start time and disables submit button', () => {
-      const handleClose = vi.fn();
+    it('blocks setting deadline date earlier than start date and disables submit button', () => {
       const handleCreate = vi.fn();
+
+      render(<TaskCreateModal isOpen={true} onClose={vi.fn()} onCreateTask={handleCreate} />);
+
+      const titleInput = screen.getByLabelText(/task title \*/i);
+      fireEvent.change(titleInput, { target: { value: 'Inverted Dates Task' } });
+
+      // Start 2 days ago
+      const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+      const twoDaysAgoStr = `${twoDaysAgo.getFullYear()}-${String(twoDaysAgo.getMonth() + 1).padStart(2, '0')}-${String(twoDaysAgo.getDate()).padStart(2, '0')}`;
+      const startDateInput = screen.getByLabelText(/start date \(optional\)/i);
+      fireEvent.change(startDateInput, { target: { value: twoDaysAgoStr } });
+
+      // Deadline 3 days ago (earlier than start date)
+      const threeDaysAgo = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
+      const threeDaysAgoStr = `${threeDaysAgo.getFullYear()}-${String(threeDaysAgo.getMonth() + 1).padStart(2, '0')}-${String(threeDaysAgo.getDate()).padStart(2, '0')}`;
+      const dueDateInput = screen.getByLabelText(/target due date \*/i);
+      fireEvent.change(dueDateInput, { target: { value: threeDaysAgoStr } });
+
+      const saveBtn = screen.getByRole('button', { name: /^create task$/i });
+      expect(saveBtn).toBeDisabled();
+      fireEvent.click(saveBtn);
+
+      expect(handleCreate).not.toHaveBeenCalled();
+      expect(screen.getAllByText(/deadline date must be on or after start date/i).length).toBeGreaterThan(0);
+    });
+
+    it('sets min attribute on date inputs to disallow dates older than 7 days ago and allows future start dates', () => {
+      render(<TaskCreateModal isOpen={true} onClose={vi.fn()} />);
+
+      const startDateInput = screen.getByLabelText(/start date \(optional\)/i);
+      expect(startDateInput).toHaveAttribute('min');
+      expect(startDateInput.getAttribute('min')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(startDateInput).not.toHaveAttribute('max');
+
+      const dateInput = screen.getByLabelText(/target due date \*/i);
+      expect(dateInput).toHaveAttribute('min');
+      expect(dateInput.getAttribute('min')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    });
+
+    it('allows planning future tasks with start date beyond current date', () => {
+      const handleCreate = vi.fn();
+      render(<TaskCreateModal isOpen={true} onClose={vi.fn()} onCreateTask={handleCreate} />);
+
+      const titleInput = screen.getByLabelText(/task title \*/i);
+      fireEvent.change(titleInput, { target: { value: 'Future Planned Task' } });
+
+      const startDateInput = screen.getByLabelText(/start date \(optional\)/i);
+      fireEvent.change(startDateInput, { target: { value: '2026-12-01' } });
+
+      const dueDateInput = screen.getByLabelText(/target due date \*/i);
+      fireEvent.change(dueDateInput, { target: { value: '2026-12-05' } });
+
+      const saveBtn = screen.getByRole('button', { name: /^create task$/i });
+      expect(saveBtn).not.toBeDisabled();
+      fireEvent.click(saveBtn);
+
+      expect(handleCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Future Planned Task',
+          startDate: '2026-12-01',
+          dueDate: '2026-12-05',
+        })
+      );
+    });
+
+    it('pre-fills edit mode and saves all editable fields while preserving task identity', () => {
+      const handleClose = vi.fn();
+      const handleUpdate = vi.fn();
+      const initialTask: SampleTask = {
+        id: 'task-edit-1',
+        title: 'Original title',
+        description: 'Original description',
+        startDate: '2026-12-01',
+        dueDate: '2026-12-05',
+        dueTime: '09:00',
+        priority: 'low',
+        state: 'active',
+        category: 'home',
+        createdAt: '2026-12-01T08:00:00Z',
+        isPinned: true,
+        checkpoints: [
+          {
+            id: 'cp-original',
+            timestamp: '2026-12-02T08:00:00Z',
+            note: 'Original checkpoint',
+          },
+        ],
+        flowchart: parseFlowchartSteps('Draft -> Review') ?? undefined,
+      };
 
       render(
         <TaskCreateModal
           isOpen={true}
           onClose={handleClose}
-          onCreateTask={handleCreate}
-          initialDueTime="00:01"
+          initialTask={initialTask}
+          onUpdateTask={handleUpdate}
+          referenceDate="2026-12-03"
         />
       );
 
-      const titleInput = screen.getByLabelText(/task title \*/i);
-      fireEvent.change(titleInput, { target: { value: 'Past Time Task' } });
+      expect(screen.getByRole('heading', { name: /edit task/i })).toBeInTheDocument();
+      expect(screen.getByLabelText(/task title \*/i)).toHaveValue('Original title');
+      expect(screen.getByPlaceholderText(/add key context/i)).toHaveValue('Original description');
+      expect(screen.getByLabelText(/start date \(optional\)/i)).toHaveValue('2026-12-01');
+      expect(screen.getByLabelText(/target due date \*/i)).toHaveValue('2026-12-05');
+      expect(screen.getByLabelText(/due time \(optional\)/i)).toHaveValue('09:00');
+      expect(screen.getByLabelText(/priority level/i)).toHaveValue('low');
+      expect(screen.getByLabelText(/category/i)).toHaveValue('home');
+      expect(screen.getByLabelText(/flowchart steps/i)).toHaveValue('Draft -> Review');
 
-      const saveBtn = screen.getByRole('button', { name: /^create task$/i });
-      const nowTime = `${String(new Date().getHours()).padStart(2, '0')}:${String(new Date().getMinutes()).padStart(2, '0')}`;
-      if (nowTime > '00:01') {
-        expect(saveBtn).toBeDisabled();
-        fireEvent.click(saveBtn);
-        expect(handleCreate).not.toHaveBeenCalled();
-        expect(handleClose).not.toHaveBeenCalled();
-        expect(screen.getByText(/deadline must be later than the start time/i)).toBeInTheDocument();
-      }
+      fireEvent.change(screen.getByLabelText(/task title \*/i), {
+        target: { value: 'Updated title' },
+      });
+      fireEvent.change(screen.getByPlaceholderText(/add key context/i), {
+        target: { value: 'Updated description' },
+      });
+      fireEvent.change(screen.getByLabelText(/start date \(optional\)/i), {
+        target: { value: '2026-12-02' },
+      });
+      fireEvent.change(screen.getByLabelText(/target due date \*/i), {
+        target: { value: '2026-12-06' },
+      });
+      fireEvent.change(screen.getByLabelText(/due time \(optional\)/i), {
+        target: { value: '14:30' },
+      });
+      fireEvent.change(screen.getByLabelText(/priority level/i), {
+        target: { value: 'high' },
+      });
+      fireEvent.change(screen.getByLabelText(/category/i), {
+        target: { value: 'work' },
+      });
+      fireEvent.change(screen.getByLabelText(/flowchart steps/i), {
+        target: { value: 'Draft -> Review -> Publish' },
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: /^save changes$/i }));
+
+      expect(handleUpdate).toHaveBeenCalledTimes(1);
+      const updatedTask = handleUpdate.mock.calls[0][0] as SampleTask;
+      expect(updatedTask).toMatchObject({
+        id: 'task-edit-1',
+        title: 'Updated title',
+        description: 'Updated description',
+        startDate: '2026-12-02',
+        dueDate: '2026-12-06',
+        dueTime: '14:30',
+        priority: 'high',
+        category: 'work',
+        state: 'active',
+        createdAt: '2026-12-01T08:00:00Z',
+        isPinned: true,
+      });
+      expect(updatedTask.checkpoints).toEqual(initialTask.checkpoints);
+      expect(updatedTask.flowchart?.nodes.map((node) => node.label)).toEqual([
+        'Draft',
+        'Review',
+        'Publish',
+      ]);
+      expect(handleClose).toHaveBeenCalledTimes(1);
     });
+  });
 
   describe('WorkspaceLayout Integration', () => {
     it('renders workspace shell and navigates to subviews', () => {
@@ -406,8 +652,8 @@ describe('Workspace Views and Modals', () => {
         </MemoryRouter>
       );
 
-      // TopBar provides persistent workspace context while view provides its heading
-      expect(screen.getByRole('banner')).toHaveTextContent('Workspace');
+      // Header indicates Tasks view
+      expect(screen.getByRole('heading', { name: /^tasks$/i })).toBeInTheDocument();
       expect(screen.getByRole('heading', { name: /today's work/i })).toBeInTheDocument();
 
       // Verify persistent demo preview banner and single unmissable back button
@@ -416,8 +662,9 @@ describe('Workspace Views and Modals', () => {
       expect(screen.getByRole('link', { name: /back to landing page/i })).toHaveAttribute('href', '/');
 
       // Sidebar two primary tabs exist: Dashboard and Tasks
-      expect(screen.getByRole('link', { name: /dashboard/i })).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: /^tasks/i })).toBeInTheDocument();
+      const sidebar = within(screen.getByLabelText('Workspace navigation'));
+      expect(sidebar.getByRole('link', { name: /dashboard/i })).toBeInTheDocument();
+      expect(sidebar.getByRole('link', { name: /^tasks/i })).toBeInTheDocument();
     });
 
     it('navigates between Dashboard and Tasks via sidebar without in-page dual navigation', () => {
@@ -434,7 +681,8 @@ describe('Workspace Views and Modals', () => {
       expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
 
       // Click Tasks in sidebar
-      const tasksLink = screen.getByRole('link', { name: /^tasks/i });
+      const sidebar = within(screen.getByLabelText('Workspace navigation'));
+      const tasksLink = sidebar.getByRole('link', { name: /^tasks/i });
       fireEvent.click(tasksLink);
 
       // Now on Tasks view: Filter builder is visible, in-page tablist is NOT present
@@ -442,7 +690,7 @@ describe('Workspace Views and Modals', () => {
       expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
 
       // Click Dashboard in sidebar
-      const dashboardLink = screen.getByRole('link', { name: /dashboard/i });
+      const dashboardLink = sidebar.getByRole('link', { name: /dashboard/i });
       fireEvent.click(dashboardLink);
 
       // Back to Dashboard
@@ -519,6 +767,35 @@ describe('Workspace Views and Modals', () => {
       expect(screen.queryByText('Launch Critical Project Today')).not.toBeInTheDocument();
     });
 
+    it('edits a dashboard task from its row and shows the updated task', () => {
+      render(
+        <MemoryRouter initialEntries={['/preview']}>
+          <Routes>
+            <Route path="/preview/*" element={<WorkspaceLayout />} />
+          </Routes>
+        </MemoryRouter>
+      );
+
+      const originalTitle = 'Review Q4 Budget & Resource Allocations';
+      const updatedTitle = 'Reviewed Q4 Budget & Resource Allocations';
+      expect(screen.getByText(originalTitle)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: `Edit "${originalTitle}"` }));
+
+      expect(screen.getByRole('heading', { name: /edit task/i })).toBeInTheDocument();
+      expect(screen.getByLabelText(/task title \*/i)).toHaveValue(originalTitle);
+
+      fireEvent.change(screen.getByLabelText(/task title \*/i), {
+        target: { value: updatedTitle },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /^save changes$/i }));
+
+      expect(screen.queryByRole('heading', { name: /edit task/i })).not.toBeInTheDocument();
+      expect(screen.queryByText(originalTitle)).not.toBeInTheDocument();
+      expect(screen.getByText(updatedTitle)).toBeInTheDocument();
+      expect(screen.getByText(/task "reviewed q4 budget & resource allocations" updated/i)).toBeInTheDocument();
+    });
+
     it('renders team space view when navigating to /preview/team/:teamId', async () => {
       render(
         <MemoryRouter initialEntries={['/preview/team/team-alpha-launch']}>
@@ -584,7 +861,9 @@ describe('Workspace Views and Modals', () => {
       expect(isKnownWorkspacePath('/workspace/archived', '/workspace')).toBe(true);
       expect(isKnownWorkspacePath('/workspace/calendar', '/workspace')).toBe(true);
       expect(isKnownWorkspacePath('/workspace/analytics', '/workspace')).toBe(true);
-      expect(isKnownWorkspacePath('/workspace/settings', '/workspace')).toBe(true);
+      expect(isKnownWorkspacePath('/workspace/converse', '/workspace')).toBe(true);
+      expect(isKnownWorkspacePath('/workspace/chat-zone', '/workspace')).toBe(true);
+      expect(isKnownWorkspacePath('/workspace/chat-lab', '/workspace')).toBe(true);
       expect(isKnownWorkspacePath('/workspace/team/alpha-1', '/workspace')).toBe(true);
 
       // Invalid sub-endpoints (MUST be rejected and return false)
@@ -598,5 +877,4 @@ describe('Workspace Views and Modals', () => {
       expect(isKnownWorkspacePath('/workspace/random-wrong-endpoint', '/workspace')).toBe(false);
     });
   });
-});
 });

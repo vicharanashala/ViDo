@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Button, Badge, Card, Input } from '../../components/ui';
 import { Clock, ArrowLeft, Sun, Sunset, Moon } from 'lucide-react';
 import { useTheme } from '../../lib/theme';
+import { SeasonalGallery } from '../theme/SeasonalGallery';
 
 export type AccentCandidate = 'blue' | 'indigo' | 'green';
 
@@ -180,6 +181,8 @@ export const StyleLab: React.FC = () => {
             </div>
           </div>
         </section>
+
+        <SeasonalGallery />
 
         {/* Section 2: Accent Selection Panel */}
         <section className="space-y-4">

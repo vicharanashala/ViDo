@@ -14,10 +14,25 @@ import {
   CheckCircle2,
   PanelLeft,
   PanelLeftClose,
-  UserRoundGroup
+  UserRoundGroup,
+  FlaskConical,
+  MessageSquare,
+  ArrowLeft,
+  Pin,
+  PinOff,
+  Trash2,
 } from 'lucide-react';
 import { Button } from '../../components/ui';
 import { Team } from '../teams/types';
+import {
+  createThread,
+  deleteThread,
+  getActiveChatId,
+  readThreads,
+  selectThread,
+  subscribeThreads,
+  toggleThreadPinned,
+} from '../chat-lab/chatStore';
 
 export const DEFAULT_SIDEBAR_WIDTH = 256;
 export const MIN_SIDEBAR_WIDTH = 240;
@@ -67,6 +82,18 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
   onCreateTeamClick,
 }) => {
   const location = useLocation();
+  const chatUserId = user?.id || 'demo-user-uid';
+  const isChatRoute =
+    location.pathname === `${basePath}/converse` ||
+    location.pathname === `${basePath}/chat-zone` ||
+    location.pathname === `${basePath}/chat-lab`;
+  const [chatThreads, setChatThreads] = useState(() => readThreads(chatUserId));
+
+  useEffect(() => {
+    const refresh = () => setChatThreads(readThreads(chatUserId));
+    refresh();
+    return subscribeThreads(chatUserId, refresh);
+  }, [chatUserId]);
 
   // Collapsed state with localStorage persistence
   const [internalCollapsed, setInternalCollapsed] = useState<boolean>(() => {
@@ -195,6 +222,8 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
   const tasksPath = `${basePath}/tasks`;
   const calendarPath = `${basePath}/calendar`;
   const analyticsPath = `${basePath}/analytics`;
+  const mlLabPath = `${basePath}/ml-lab`;
+  const conversePath = `${basePath}/converse`;
 
   const isTaskRoute =
     location.pathname === tasksPath ||
@@ -256,6 +285,99 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
       ? 'bg-[var(--accent-soft)] text-[var(--accent)] shadow-xs font-semibold border border-[var(--accent)]/30'
       : 'text-[var(--muted)] hover:bg-[var(--surface-glass)]/60 hover:text-[var(--ink)]'
     }`;
+
+  if (isChatRoute) {
+    const sortedChatThreads = [...chatThreads].sort(
+      (a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || b.updatedAt - a.updatedAt
+    );
+
+    return (
+      <aside
+        aria-label="Chat history"
+        className={`vdb-chat-rail flex flex-col shrink-0 sticky ${
+          isPreview
+            ? 'top-[var(--preview-bar-height)] h-[calc(100vh-var(--preview-bar-height))]'
+            : 'top-0 h-screen'
+        } select-none`}
+      >
+        <div className="vdb-chat-brand">
+          <div className="vdb-chat-brand-mark" aria-hidden="true">
+            <MessageSquare className="w-4 h-4" strokeWidth={1.6} />
+          </div>
+          <div className="min-w-0">
+            <div className="vdb-chat-brand-name">Converse</div>
+            <span className="vdb-chat-brand-sub">Conversations</span>
+          </div>
+        </div>
+
+        <div className="vdb-chat-section">
+          <span className="vdb-chat-section-label">Chat history</span>
+          <button
+            type="button"
+            aria-label="Start new chat"
+            onClick={() => createThread(chatUserId)}
+            className="vdb-chat-new"
+          >
+            <Plus className="w-3.5 h-3.5" />
+          </button>
+        </div>
+        <div className="vdb-chat-rule" aria-hidden="true" />
+
+        <nav className="vdb-chat-thread-list" aria-label="Chat threads">
+          {sortedChatThreads.map((thread, index) => {
+            const activeThread = thread.id === getActiveChatId(chatUserId);
+            return (
+              <div
+                key={thread.id}
+                className={`vdb-chat-thread ${activeThread ? 'vdb-chat-thread-active' : ''}`}
+              >
+                <button
+                  type="button"
+                  onClick={() => selectThread(chatUserId, thread.id)}
+                  className="vdb-chat-thread-main"
+                  title={thread.pinned ? `${thread.title} (pinned)` : thread.title}
+                >
+                  <span className="vdb-chat-thread-index" aria-hidden="true">
+                    {String(index + 1).padStart(2, '0')}
+                  </span>
+                  {thread.pinned && <Pin className="vdb-chat-pin-mark w-3 h-3 shrink-0" />}
+                  <span className="truncate">{thread.title}</span>
+                </button>
+                <div className="vdb-chat-thread-actions">
+                  <button
+                    type="button"
+                    aria-label={thread.pinned ? `Unpin ${thread.title}` : `Pin ${thread.title}`}
+                    onClick={() => toggleThreadPinned(chatUserId, thread.id)}
+                    className={`vdb-chat-action ${thread.pinned ? 'vdb-chat-action-active' : ''}`}
+                  >
+                    {thread.pinned ? <PinOff className="w-3.5 h-3.5" /> : <Pin className="w-3.5 h-3.5" />}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Delete ${thread.title}`}
+                    onClick={() => deleteThread(chatUserId, thread.id)}
+                    className="vdb-chat-action vdb-chat-action-danger"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </nav>
+
+        <div className="vdb-chat-footnote" aria-hidden="true">
+          <span>Personal index</span>
+          <span>ViDo / 2026</span>
+        </div>
+
+        <Link to={basePath} className="vdb-chat-back">
+          <ArrowLeft className="w-4 h-4" />
+          <span>Back to application</span>
+        </Link>
+      </aside>
+    );
+  }
 
   const effectiveWidth = isCollapsed ? COLLAPSED_SIDEBAR_WIDTH : width;
 
@@ -504,6 +626,36 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
             {isCollapsed && (
               <span className="absolute left-full ml-3 px-2 py-1 bg-[var(--dark)] text-white text-xs font-medium rounded-md shadow-lg whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity z-50">
                 Analytics
+              </span>
+            )}
+          </NavLink>
+        </nav>
+
+        {!isCollapsed && (
+          <div className="text-xs uppercase font-bold tracking-wider text-[var(--faint)] mb-2 mt-6 px-2.5">
+            Workspace Tools
+          </div>
+        )}
+        <nav className={`space-y-1 ${isCollapsed ? 'mt-3 pt-2 border-t border-[var(--line-glass)]' : ''}`}>
+          <NavLink to={mlLabPath} className={linkClass} title={isCollapsed ? 'ML Lab' : undefined}>
+            <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'gap-2.5'}`}>
+              <FlaskConical className="w-4.5 h-4.5 text-purple-400 shrink-0" />
+              {!isCollapsed && <span>ML Lab</span>}
+            </div>
+            {isCollapsed && (
+              <span className="absolute left-full ml-3 px-2 py-1 bg-[var(--dark)] text-white text-xs font-medium rounded-md shadow-lg whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity z-50">
+                ML Lab
+              </span>
+            )}
+          </NavLink>
+          <NavLink to={conversePath} className={linkClass} title={isCollapsed ? 'Converse' : undefined}>
+            <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'gap-2.5'}`}>
+              <MessageSquare className="w-4.5 h-4.5 text-amber-400 shrink-0" />
+              {!isCollapsed && <span>Converse</span>}
+            </div>
+            {isCollapsed && (
+              <span className="absolute left-full ml-3 px-2 py-1 bg-[var(--dark)] text-white text-xs font-medium rounded-md shadow-lg whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity z-50">
+                Converse
               </span>
             )}
           </NavLink>

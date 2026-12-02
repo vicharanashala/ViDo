@@ -22,6 +22,8 @@ import { formatTopBarDate } from '../../utils/dateUtils';
 import { useTheme, ThemeMode } from '../../lib/theme';
 
 export interface WorkspaceTopBarProps {
+  title?: string;
+  subtitle?: string;
   isPreview?: boolean;
   user?: {
     id?: string;
@@ -42,6 +44,8 @@ export interface WorkspaceTopBarProps {
 }
 
 export const WorkspaceTopBar: React.FC<WorkspaceTopBarProps> = ({
+  title = 'Workspace',
+  subtitle,
   isPreview = true,
   user,
   authMode: _authMode,
@@ -179,7 +183,10 @@ export const WorkspaceTopBar: React.FC<WorkspaceTopBarProps> = ({
             </span>
           </div>
         ) : (
-          <span className="text-base sm:text-lg font-bold tracking-tight text-[var(--ink)]">Workspace</span>
+          <div className="min-w-0">
+            <h1 className="text-base sm:text-lg font-bold tracking-tight text-[var(--ink)]">{title}</h1>
+            {subtitle && <p className="text-xs text-[var(--muted)] truncate">{subtitle}</p>}
+          </div>
         )}
         {isPreview && (
           <span className="text-xs font-mono font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-700 border border-amber-500/30 flex items-center gap-1.5 shadow-2xs">
@@ -264,6 +271,12 @@ export const WorkspaceTopBar: React.FC<WorkspaceTopBarProps> = ({
             >
               {userInitials}
             </div>
+            {!isDropdownOpen && (
+              <span className="hidden md:block text-left leading-tight max-w-36">
+                <span className="block text-xs font-semibold text-[var(--ink)] truncate">{userName}</span>
+                <span className="block text-[10px] text-[var(--muted)] truncate">{userSubtitle}</span>
+              </span>
+            )}
           </button>
 
           {/* Floating Dropdown Card */}

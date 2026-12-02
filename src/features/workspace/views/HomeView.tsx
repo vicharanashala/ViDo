@@ -1,15 +1,15 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { SampleTask, SAMPLE_TASKS } from '../../../data/sampleTasks';
 import {
   getHomeDashboardTasks,
   HomeDashboardTasks,
+  sortTasksPinnedFirst,
 } from '../../../data/taskFilters';
-import { BENCHMARK_DATE_STR, BENCHMARK_DATE_TIME } from '../../../data/sampleTasks';
-import { formatTopBarDate } from '../../../utils/dateUtils';
+import { BENCHMARK_DATE_STR } from '../../../data/sampleTasks';
+import { getTodayDateString, formatTopBarDate } from '../../../utils/dateUtils';
 import { TaskRow } from '../TaskRow';
 import { Button } from '../../../components/ui';
-import { toDateStr } from '../../../data/taskDeadline';
 import {
   CheckSquare,
   Clock,
@@ -22,66 +22,64 @@ import {
   X,
   ArrowRight,
 } from 'lucide-react';
-import { DEFAULT_CATEGORIES, type UserCategory } from '../../../data/categories';
 
 export interface HomeViewProps {
   isPreview?: boolean;
-  now?: Date;
   basePath?: string;
   user?: {
     name: string;
     email?: string;
   };
   tasks?: SampleTask[];
-  categories?: UserCategory[];
   dashboard?: HomeDashboardTasks;
+  userId?: string;
   initialTab?: 'dashboard' | 'tasks';
   initialStatus?: 'today' | 'needsAttention' | 'upcoming' | 'completed' | 'all';
   onTaskClick: (task: SampleTask) => void;
   onToggleTask?: (task: SampleTask) => void;
+  onEditTask?: (task: SampleTask) => void;
+  onTogglePin?: (task: SampleTask) => void;
+  onDeleteTask?: (task: SampleTask) => void;
   onNewTaskClick?: () => void;
 }
 
 export type StatusFilter = 'all' | 'today' | 'needsAttention' | 'upcoming' | 'completed';
-export type CategoryFilter = 'all' | string;
+export type CategoryFilter = 'all' | 'personal' | 'home' | 'work';
 export type PriorityFilter = 'all' | 'high' | 'medium' | 'low';
 
 export const HomeView: React.FC<HomeViewProps> = ({
   isPreview = true,
-  now: nowProp,
   basePath = '/preview',
   user,
   tasks,
-  categories = DEFAULT_CATEGORIES,
+  dashboard,
   initialTab = 'dashboard',
-  initialStatus = 'all',
+  initialStatus = 'today',
   onTaskClick,
   onToggleTask,
+  onEditTask,
+  onTogglePin,
+  onDeleteTask,
   onNewTaskClick,
 }) => {
   const navigate = useNavigate();
-  const location = useLocation();
-  const navigationStateStatus = (location.state as { status?: StatusFilter } | null)?.status;
-  const effectiveInitialStatus = navigationStateStatus ?? initialStatus;
-
-  const [currentNow, setCurrentNow] = useState<Date>(() => nowProp ?? new Date());
   const allTasks = tasks ?? SAMPLE_TASKS;
-  const benchmarkDateStr = isPreview ? BENCHMARK_DATE_STR : toDateStr(currentNow);
-  const benchmarkDateTime = isPreview ? BENCHMARK_DATE_TIME : currentNow.toISOString();
-  const todayStr = isPreview ? BENCHMARK_DATE_STR : toDateStr(currentNow);
-  const currentDashboard = getHomeDashboardTasks(
-    allTasks,
-    benchmarkDateStr,
-    benchmarkDateTime,
-    todayStr
-  );
+  const todayStr = getTodayDateString();
+  const currentDashboard =
+    dashboard ??
+    getHomeDashboardTasks(
+      allTasks,
+      isPreview ? BENCHMARK_DATE_STR : todayStr,
+      undefined,
+      todayStr
+    );
 
   const [activeTab, setActiveTab] = useState<'dashboard' | 'tasks'>(initialTab);
   const [dashboardCategory, setDashboardCategory] = useState<
     'today' | 'needsAttention' | 'upcoming' | 'completed'
   >('today');
 
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>(effectiveInitialStatus);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>(initialStatus);
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all');
   const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>('all');
   const [isAddFilterOpen, setIsAddFilterOpen] = useState(false);
@@ -91,24 +89,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
   }, [initialTab]);
 
   useEffect(() => {
-    setStatusFilter(navigationStateStatus ?? initialStatus);
-  }, [navigationStateStatus, initialStatus]);
-
-  useEffect(() => {
-    if (nowProp) {
-      setCurrentNow(nowProp);
-      return;
-    }
-
-    const updateNow = () => setCurrentNow(new Date());
-    const interval = window.setInterval(updateNow, 60000);
-    window.addEventListener('focus', updateNow);
-
-    return () => {
-      window.clearInterval(interval);
-      window.removeEventListener('focus', updateNow);
-    };
-  }, [nowProp]);
+    setStatusFilter(initialStatus);
+  }, [initialStatus]);
 
   // Status human-readable labels
   const statusLabels: Record<StatusFilter, string> = {
@@ -119,19 +101,20 @@ export const HomeView: React.FC<HomeViewProps> = ({
     completed: 'Recently Completed',
   };
 
-  const getCategoryLabel = (catId: string): string => {
-    if (catId === 'all') return 'All Categories';
-    const found = categories.find((c) => c.id === catId);
-    return found ? found.name : catId;
+  const categoryLabels: Record<CategoryFilter, string> = {
+    all: 'All Categories',
+    personal: 'Personal',
+    home: 'Household / Living',
+    work: 'Work / Professional',
   };
 
   // Tasks Filtered for the "Tasks" Tab (Strictly active tasks only - no completed tasks)
-  const displayedTasks = allTasks.filter((task) => {
+  const displayedTasks = sortTasksPinnedFirst(allTasks).filter((task) => {
     // 0. Completed or archived tasks are never shown in the Tasks section
     if (task.state !== 'active' || task.isArchived) return false;
 
     // 1. Status Filter
-    const todayStr = toDateStr(currentNow);
+    const todayStr = getTodayDateString();
     const referenceDate = isPreview ? BENCHMARK_DATE_STR : todayStr;
     if (statusFilter === 'today') {
       const isDueToday = task.dueDate === referenceDate || (isPreview && task.dueDate === todayStr);
@@ -194,51 +177,51 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const activeDashboardSection = dashboardCategories[dashboardCategory];
 
   return (
-    <div className="space-y-6 p-6 sm:p-8 max-w-6xl mx-auto">
+    <div className="vdb-home space-y-6 p-6 sm:p-8 max-w-6xl mx-auto">
       {/* ======================================================== */}
       {/* TAB 1: DASHBOARD VIEW                                   */}
       {/* ======================================================== */}
       {activeTab === 'dashboard' && (
         <div className="space-y-8 animate-in fade-in duration-150">
-          {/* Hero Overview Command Center */}
+          {/* Dark Navy Hero Overview Card */}
           <section
             aria-label="Overview Command Center"
-            className="glass-card bg-[var(--surface-glass)] backdrop-blur-3xl border border-[var(--line-glass)] text-[var(--ink)] rounded-2xl p-6 sm:p-8 shadow-2xl relative overflow-hidden"
+            className="vdb-home-hero bg-[var(--dark)] text-white rounded-2xl p-6 sm:p-8 shadow-xl relative overflow-hidden"
           >
             <div className="relative z-10">
               {/* Header Info */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
                 <div>
                   <div className="flex items-center gap-2 mb-1.5">
-                    <span className="text-xs font-mono tracking-wider uppercase font-bold text-[var(--accent)] flex items-center gap-1.5">
+                    <span className="text-[11px] font-mono tracking-wider uppercase font-semibold text-gray-400 flex items-center gap-1.5">
                       <Sparkles className="w-3.5 h-3.5 text-[var(--accent)]" />
-                      {currentNow.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+                      {isPreview ? 'Tuesday, 17 November 2026' : formatTopBarDate()}
                     </span>
                     {isPreview ? (
-                      <span className="text-xs font-mono font-bold uppercase tracking-wider px-2.5 py-0.5 rounded bg-amber-400 text-amber-950 shadow-xs">
+                      <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-amber-400 text-amber-950 shadow-xs">
                         Sample Data
                       </span>
                     ) : (
-                      <span className="text-xs font-mono font-bold uppercase tracking-wider px-2.5 py-0.5 rounded bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30">
+                      <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
                         Personal Workspace
                       </span>
                     )}
                   </div>
-                  <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[var(--ink)] flex items-center gap-2.5 flex-wrap">
+                  <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white flex items-center gap-2.5 flex-wrap">
                     <span>
                       {isPreview ? 'Welcome back, Demo User' : `Welcome back, ${user?.name || 'Alex'}`}
                     </span>
                     {isPreview ? (
-                      <span className="text-xs font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[var(--canvas)] text-[var(--ink)] border border-[var(--line-glass)]">
+                      <span className="text-xs font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/20 text-white border border-white/30">
                         Preview Mode
                       </span>
                     ) : (
-                      <span className="text-xs font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[var(--canvas)] text-[var(--ink)] border border-[var(--line-glass)]">
+                      <span className="text-xs font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/10 text-gray-200 border border-white/20">
                         Active
                       </span>
                     )}
                   </h1>
-                  <p className="text-sm font-medium text-[var(--muted)] mt-1.5 max-w-xl">
+                  <p className="text-xs sm:text-sm text-gray-300 mt-1 max-w-xl">
                     Here is your focused daily workload snapshot. Select an area below to inspect its tasks.
                   </p>
                 </div>
@@ -248,7 +231,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     variant="primary"
                     size="sm"
                     onClick={onNewTaskClick}
-                    className="self-start sm:self-auto gap-1.5 shadow-md text-sm py-2 px-3.5"
+                    className="self-start sm:self-auto gap-1.5 shadow-md"
                   >
                     <Plus className="w-4 h-4" /> New Task
                   </Button>
@@ -256,7 +239,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </div>
 
               {/* 4 Interactive Summary Tiles */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 pt-2">
+              <div className="vdb-summary-grid grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 pt-2">
                 {/* Tile 1: Today */}
                 <div
                   role="button"
@@ -266,23 +249,24 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     (e.key === 'Enter' || e.key === ' ') && setDashboardCategory('today')
                   }
                   aria-label={`View Today tasks (${currentDashboard.today.totalCount})`}
-                  className={`dashboard-tile p-4 sm:p-5 rounded-xl cursor-pointer transition-all border backdrop-blur-xl hover:shadow-[var(--glow-interactive)] hover:border-[var(--glow-border)] hover:delay-100 hover:duration-300 ${dashboardCategory === 'today'
-                      ? 'bg-[var(--accent-soft)] border-[var(--accent)] ring-1 ring-[var(--accent)]/40 shadow-md'
-                      : 'bg-[var(--surface)] hover:bg-[var(--surface-glass)]/90 border-[var(--line-glass)] shadow-xs'
-                    }`}
+                  className={`p-4 rounded-xl cursor-pointer transition-all border ${
+                    dashboardCategory === 'today'
+                      ? 'bg-white/15 border-white/40 ring-2 ring-white/30 shadow-md'
+                      : 'bg-white/5 border-white/10 hover:bg-white/10 hover:border-white/20'
+                  }`}
                 >
                   <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm font-bold uppercase tracking-wider text-[var(--ink)] flex items-center gap-1.5">
+                    <span className="text-xs font-bold uppercase tracking-wider text-gray-300 flex items-center gap-1.5">
                       <Clock className="w-4 h-4 text-[var(--accent)]" /> Today
                     </span>
                     {dashboardCategory === 'today' && (
                       <span className="w-2 h-2 rounded-full bg-[var(--accent)]" />
                     )}
                   </div>
-                  <div className="text-3xl font-black tracking-tight text-[var(--ink)]">
+                  <div className="text-2xl font-black tracking-tight text-white">
                     {currentDashboard.today.totalCount}
                   </div>
-                  <span className="text-sm font-medium text-[var(--muted)] mt-1 block">Due by end of day</span>
+                  <span className="text-[11px] text-gray-400 mt-0.5 block">Due by end of day</span>
                 </div>
 
                 {/* Tile 2: Needs Attention */}
@@ -294,23 +278,24 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     (e.key === 'Enter' || e.key === ' ') && setDashboardCategory('needsAttention')
                   }
                   aria-label={`View Needs Attention tasks (${currentDashboard.needsAttention.totalCount})`}
-                  className={`dashboard-tile p-4 sm:p-5 rounded-xl cursor-pointer transition-all border backdrop-blur-xl hover:shadow-[var(--glow-interactive)] hover:border-[var(--glow-border)] hover:delay-100 hover:duration-300 ${dashboardCategory === 'needsAttention'
-                      ? 'bg-amber-500/20 border-amber-600/60 ring-1 ring-amber-500/50 shadow-md'
-                      : 'bg-[var(--surface)] hover:bg-[var(--surface-glass)]/90 border-[var(--line-glass)] shadow-xs'
-                    }`}
+                  className={`p-4 rounded-xl cursor-pointer transition-all border ${
+                    dashboardCategory === 'needsAttention'
+                      ? 'bg-white/15 border-white/40 ring-2 ring-white/30 shadow-md'
+                      : 'bg-white/5 border-white/10 hover:bg-white/10 hover:border-white/20'
+                  }`}
                 >
                   <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm font-bold uppercase tracking-wider text-amber-900 dark:text-amber-300 flex items-center gap-1.5">
-                      <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400" /> Attention
+                    <span className="text-xs font-bold uppercase tracking-wider text-gray-300 flex items-center gap-1.5">
+                      <AlertCircle className="w-4 h-4 text-amber-400" /> Attention
                     </span>
                     {dashboardCategory === 'needsAttention' && (
-                      <span className="w-2 h-2 rounded-full bg-amber-600 dark:bg-amber-400" />
+                      <span className="w-2 h-2 rounded-full bg-amber-400" />
                     )}
                   </div>
-                  <div className="text-3xl font-black tracking-tight text-amber-800 dark:text-amber-300">
+                  <div className="text-2xl font-black tracking-tight text-amber-300">
                     {currentDashboard.needsAttention.totalCount}
                   </div>
-                  <span className="text-sm font-medium text-[var(--muted)] mt-1 block">Overdue or urgent</span>
+                  <span className="text-[11px] text-gray-400 mt-0.5 block">Overdue or urgent</span>
                 </div>
 
                 {/* Tile 3: Upcoming */}
@@ -322,23 +307,24 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     (e.key === 'Enter' || e.key === ' ') && setDashboardCategory('upcoming')
                   }
                   aria-label={`View Upcoming tasks (${currentDashboard.upcoming.totalCount})`}
-                  className={`dashboard-tile p-4 sm:p-5 rounded-xl cursor-pointer transition-all border backdrop-blur-xl hover:shadow-[var(--glow-interactive)] hover:border-[var(--glow-border)] hover:delay-100 hover:duration-300 ${dashboardCategory === 'upcoming'
-                      ? 'bg-indigo-500/20 border-indigo-600/50 ring-1 ring-indigo-500/40 shadow-md'
-                      : 'bg-[var(--surface)] hover:bg-[var(--surface-glass)]/90 border-[var(--line-glass)] shadow-xs'
-                    }`}
+                  className={`p-4 rounded-xl cursor-pointer transition-all border ${
+                    dashboardCategory === 'upcoming'
+                      ? 'bg-white/15 border-white/40 ring-2 ring-white/30 shadow-md'
+                      : 'bg-white/5 border-white/10 hover:bg-white/10 hover:border-white/20'
+                  }`}
                 >
                   <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm font-bold uppercase tracking-wider text-[var(--ink)] flex items-center gap-1.5">
-                      <Calendar className="w-4 h-4 text-indigo-600 dark:text-indigo-400" /> Upcoming
+                    <span className="text-xs font-bold uppercase tracking-wider text-gray-300 flex items-center gap-1.5">
+                      <Calendar className="w-4 h-4 text-indigo-400" /> Upcoming
                     </span>
                     {dashboardCategory === 'upcoming' && (
-                      <span className="w-2 h-2 rounded-full bg-indigo-600 dark:bg-indigo-400" />
+                      <span className="w-2 h-2 rounded-full bg-indigo-400" />
                     )}
                   </div>
-                  <div className="text-3xl font-black tracking-tight text-[var(--ink)]">
+                  <div className="text-2xl font-black tracking-tight text-white">
                     {currentDashboard.upcoming.totalCount}
                   </div>
-                  <span className="text-sm font-medium text-[var(--muted)] mt-1 block">Scheduled later</span>
+                  <span className="text-[11px] text-gray-400 mt-0.5 block">Scheduled later</span>
                 </div>
 
                 {/* Tile 4: Recently Completed */}
@@ -350,23 +336,24 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     (e.key === 'Enter' || e.key === ' ') && setDashboardCategory('completed')
                   }
                   aria-label={`View Completed tasks (${currentDashboard.recentlyCompleted.totalCount})`}
-                  className={`dashboard-tile p-4 sm:p-5 rounded-xl cursor-pointer transition-all border backdrop-blur-xl hover:shadow-[var(--glow-interactive)] hover:border-[var(--glow-border)] hover:delay-100 hover:duration-300 ${dashboardCategory === 'completed'
-                      ? 'bg-emerald-500/20 border-emerald-600/60 ring-1 ring-emerald-500/50 shadow-md'
-                      : 'bg-[var(--surface)] hover:bg-[var(--surface-glass)]/90 border-[var(--line-glass)] shadow-xs'
-                    }`}
+                  className={`p-4 rounded-xl cursor-pointer transition-all border ${
+                    dashboardCategory === 'completed'
+                      ? 'bg-white/15 border-white/40 ring-2 ring-white/30 shadow-md'
+                      : 'bg-white/5 border-white/10 hover:bg-white/10 hover:border-white/20'
+                  }`}
                 >
                   <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm font-bold uppercase tracking-wider text-emerald-900 dark:text-emerald-300 flex items-center gap-1.5">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" /> Delivered
+                    <span className="text-xs font-bold uppercase tracking-wider text-gray-300 flex items-center gap-1.5">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Delivered
                     </span>
                     {dashboardCategory === 'completed' && (
-                      <span className="w-2 h-2 rounded-full bg-emerald-600 dark:bg-emerald-400" />
+                      <span className="w-2 h-2 rounded-full bg-emerald-400" />
                     )}
                   </div>
-                  <div className="text-3xl font-black tracking-tight text-emerald-800 dark:text-emerald-300">
+                  <div className="text-2xl font-black tracking-tight text-emerald-300">
                     {currentDashboard.recentlyCompleted.totalCount}
                   </div>
-                  <span className="text-sm font-medium text-[var(--muted)] mt-1 block">Finished this week</span>
+                  <span className="text-[11px] text-gray-400 mt-0.5 block">Finished this week</span>
                 </div>
               </div>
             </div>
@@ -375,11 +362,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
           {/* Active Category Tasks Preview on Dashboard */}
           <section className="space-y-4">
             <div className="flex items-center justify-between pb-1">
-              <div className="flex items-center gap-2.5">
-                <h2 className="text-xl font-bold text-[var(--ink)] tracking-tight">
+              <div className="flex items-center gap-2">
+                <h2 className="text-lg font-bold text-[var(--ink)] tracking-tight">
                   {activeDashboardSection.title}
                 </h2>
-                <span className="text-sm font-semibold px-3 py-0.5 rounded-full bg-[var(--surface)] border border-[var(--line)] text-[var(--muted)]">
+                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-[var(--surface)] border border-[var(--line)] text-[var(--muted)]">
                   {activeDashboardSection.items.length}
                 </span>
               </div>
@@ -390,34 +377,37 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   onClick={() => {
                     setStatusFilter(dashboardCategory);
                     try {
-                      navigate(`${basePath}/tasks`, { state: { status: dashboardCategory } });
+                      navigate(`${basePath}/tasks`);
                     } catch {
                       setActiveTab('tasks');
                     }
                   }}
-                  className="text-sm font-semibold text-[var(--accent)] hover:underline inline-flex items-center gap-1.5 cursor-pointer"
+                  className="text-xs font-semibold text-[var(--accent)] hover:underline inline-flex items-center gap-1 cursor-pointer"
                 >
-                  Open in Tasks view <ArrowRight className="w-4 h-4" />
+                  Open in Tasks view <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               )}
             </div>
 
             {/* Task Rows Card Container */}
             {activeDashboardSection.items.length > 0 ? (
-              <div className="glass-card rounded-xl divide-y divide-[var(--line-glass)] shadow-md overflow-hidden">
+              <div className="vdb-task-panel bg-[var(--surface)] border border-[var(--line)] rounded-xl divide-y divide-[var(--line)] shadow-xs overflow-hidden">
                 {activeDashboardSection.items.map((task) => (
                   <TaskRow
                     key={task.id}
                     task={task}
                     onClick={onTaskClick}
                     onToggle={onToggleTask}
+                    onEdit={onEditTask}
+                    onTogglePin={onTogglePin}
+                    onDelete={onDeleteTask}
                     isPreview={isPreview}
                   />
                 ))}
               </div>
             ) : (
               <div className="p-12 text-center border border-dashed border-[var(--line)] rounded-xl bg-[var(--surface)]">
-                <p className="text-base font-medium text-[var(--muted)]">{activeDashboardSection.emptyText}</p>
+                <p className="text-xs text-[var(--muted)]">{activeDashboardSection.emptyText}</p>
               </div>
             )}
           </section>
@@ -431,8 +421,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <div className="space-y-6 animate-in fade-in duration-150">
           {/* Header Bar */}
           <div className="flex items-center justify-between pb-1">
-            <div className="flex items-center gap-3">
-              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[var(--ink)]">Tasks</h1>
+            <div className="flex items-center gap-2.5">
+              <h1 className="text-2xl font-extrabold tracking-tight text-[var(--ink)]">Tasks</h1>
               <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent)]/30">
                 {displayedTasks.length} {displayedTasks.length === 1 ? 'task' : 'tasks'}
               </span>
@@ -443,7 +433,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 variant="primary"
                 size="sm"
                 onClick={onNewTaskClick}
-                className="gap-1.5 shadow-sm text-sm py-2 px-3.5"
+                className="gap-1.5 shadow-sm"
               >
                 <Plus className="w-4 h-4" /> New Task
               </Button>
@@ -452,52 +442,52 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
           {/* Interactive Filter Bar with "+ Add Filter" Controls */}
           <section aria-label="Task Filters" className="space-y-4">
-            <div className="p-4 sm:p-5 glass-card rounded-2xl shadow-sm">
+            <div className="p-4 bg-[var(--surface)] border border-[var(--line)] rounded-2xl shadow-xs">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 {/* Left: Active Filters and + Add Filter Trigger */}
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <span className="text-sm font-bold uppercase tracking-wider text-[var(--muted)] flex items-center gap-1.5 mr-1">
-                    <Filter className="w-4 h-4 text-[var(--accent)]" /> Filters:
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[var(--muted)] flex items-center gap-1.5 mr-1">
+                    <Filter className="w-3.5 h-3.5 text-[var(--accent)]" /> Filters:
                   </span>
 
                   {/* Status Filter Pill */}
                   {statusFilter !== 'all' && (
-                    <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] text-sm font-semibold border border-[var(--accent)]/30 shadow-2xs">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] text-xs font-semibold border border-[var(--accent)]/30 shadow-2xs">
                       <span>Status: {statusLabels[statusFilter]}</span>
                       <button
                         onClick={() => setStatusFilter('all')}
                         className="hover:opacity-70 cursor-pointer p-0.5 rounded-full"
                         aria-label="Remove status filter"
                       >
-                        <X className="w-3.5 h-3.5" />
+                        <X className="w-3 h-3" />
                       </button>
                     </span>
                   )}
 
                   {/* Category Filter Pill */}
                   {categoryFilter !== 'all' && (
-                    <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-indigo-500/10 text-indigo-700 text-sm font-semibold border border-indigo-500/30 shadow-2xs">
-                      <span>Category: {getCategoryLabel(categoryFilter)}</span>
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-indigo-500/10 text-indigo-700 text-xs font-semibold border border-indigo-500/30 shadow-2xs">
+                      <span>Category: {categoryLabels[categoryFilter]}</span>
                       <button
                         onClick={() => setCategoryFilter('all')}
                         className="hover:opacity-70 cursor-pointer p-0.5 rounded-full"
                         aria-label="Remove category filter"
                       >
-                        <X className="w-3.5 h-3.5" />
+                        <X className="w-3 h-3" />
                       </button>
                     </span>
                   )}
 
                   {/* Priority Filter Pill */}
                   {priorityFilter !== 'all' && (
-                    <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-500/10 text-amber-800 text-sm font-semibold border border-amber-500/30 shadow-2xs">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-500/10 text-amber-800 text-xs font-semibold border border-amber-500/30 shadow-2xs">
                       <span>Priority: {priorityFilter.toUpperCase()}</span>
                       <button
                         onClick={() => setPriorityFilter('all')}
                         className="hover:opacity-70 cursor-pointer p-0.5 rounded-full"
                         aria-label="Remove priority filter"
                       >
-                        <X className="w-3.5 h-3.5" />
+                        <X className="w-3 h-3" />
                       </button>
                     </span>
                   )}
@@ -507,45 +497,54 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setIsAddFilterOpen(!isAddFilterOpen)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-dashed border-[var(--line)] hover:border-[var(--accent)] bg-[var(--canvas)] text-sm font-semibold text-[var(--ink)] hover:text-[var(--accent)] transition-all cursor-pointer shadow-2xs"
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border border-dashed border-[var(--line)] hover:border-[var(--accent)] bg-[var(--canvas)] text-xs font-semibold text-[var(--ink)] hover:text-[var(--accent)] transition-all cursor-pointer shadow-2xs"
                       aria-label="Add filter"
                     >
-                      <Plus className="w-4 h-4" />
+                      <Plus className="w-3.5 h-3.5" />
                       <span>Add Filter</span>
                     </button>
 
                     {isAddFilterOpen && (
-                      <div className="absolute left-0 top-full mt-2 w-60 p-2.5 bg-[var(--surface-glass-modal)] backdrop-blur-xl border border-[var(--line-glass)] rounded-xl shadow-xl z-30 space-y-2.5 animate-in fade-in duration-100">
+                      <div className="absolute left-0 top-full mt-2 w-56 p-2 bg-[var(--surface)] border border-[var(--line)] rounded-xl shadow-xl z-30 space-y-2 animate-in fade-in duration-100">
                         {/* Category Options */}
                         <div>
-                          <span className="text-xs uppercase font-bold tracking-wider text-[var(--faint)] px-2 block mb-1">
+                          <span className="text-[10px] uppercase font-bold tracking-wider text-[var(--faint)] px-2 block mb-1">
                             Category
                           </span>
-                          <div className="space-y-0.5 max-h-44 overflow-y-auto">
-                            {categories.map((cat) => (
-                              <button
-                                key={cat.id}
-                                onClick={() => {
-                                  setCategoryFilter(cat.id);
-                                  setIsAddFilterOpen(false);
-                                }}
-                                className="w-full text-left px-2.5 py-1.5 text-sm rounded-lg hover:bg-[var(--canvas)] text-[var(--ink)] cursor-pointer flex items-center justify-between"
-                              >
-                                <span>{cat.name}</span>
-                                {cat.color && (
-                                  <span
-                                    className="w-2.5 h-2.5 rounded-full shrink-0"
-                                    style={{ backgroundColor: cat.color }}
-                                  />
-                                )}
-                              </button>
-                            ))}
+                          <div className="space-y-0.5">
+                            <button
+                              onClick={() => {
+                                setCategoryFilter('personal');
+                                setIsAddFilterOpen(false);
+                              }}
+                              className="w-full text-left px-2 py-1 text-xs rounded hover:bg-[var(--canvas)] text-[var(--ink)] cursor-pointer"
+                            >
+                              Personal
+                            </button>
+                            <button
+                              onClick={() => {
+                                setCategoryFilter('home');
+                                setIsAddFilterOpen(false);
+                              }}
+                              className="w-full text-left px-2 py-1 text-xs rounded hover:bg-[var(--canvas)] text-[var(--ink)] cursor-pointer"
+                            >
+                              Household / Living
+                            </button>
+                            <button
+                              onClick={() => {
+                                setCategoryFilter('work');
+                                setIsAddFilterOpen(false);
+                              }}
+                              className="w-full text-left px-2 py-1 text-xs rounded hover:bg-[var(--canvas)] text-[var(--ink)] cursor-pointer"
+                            >
+                              Work / Professional
+                            </button>
                           </div>
                         </div>
 
                         {/* Priority Options */}
-                        <div className="pt-1.5 border-t border-[var(--line)]">
-                          <span className="text-xs uppercase font-bold tracking-wider text-[var(--faint)] px-2 block mb-1">
+                        <div className="pt-1 border-t border-[var(--line)]">
+                          <span className="text-[10px] uppercase font-bold tracking-wider text-[var(--faint)] px-2 block mb-1">
                             Priority
                           </span>
                           <div className="space-y-0.5">
@@ -554,7 +553,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                                 setPriorityFilter('high');
                                 setIsAddFilterOpen(false);
                               }}
-                              className="w-full text-left px-2.5 py-1.5 text-sm rounded-lg hover:bg-[var(--canvas)] text-red-600 font-medium cursor-pointer"
+                              className="w-full text-left px-2 py-1 text-xs rounded hover:bg-[var(--canvas)] text-red-600 font-medium cursor-pointer"
                             >
                               High Priority
                             </button>
@@ -563,7 +562,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                                 setPriorityFilter('medium');
                                 setIsAddFilterOpen(false);
                               }}
-                              className="w-full text-left px-2.5 py-1.5 text-sm rounded-lg hover:bg-[var(--canvas)] text-amber-600 font-medium cursor-pointer"
+                              className="w-full text-left px-2 py-1 text-xs rounded hover:bg-[var(--canvas)] text-amber-600 font-medium cursor-pointer"
                             >
                               Medium Priority
                             </button>
@@ -572,7 +571,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                                 setPriorityFilter('low');
                                 setIsAddFilterOpen(false);
                               }}
-                              className="w-full text-left px-2.5 py-1.5 text-sm rounded-lg hover:bg-[var(--canvas)] text-blue-600 font-medium cursor-pointer"
+                              className="w-full text-left px-2 py-1 text-xs rounded hover:bg-[var(--canvas)] text-blue-600 font-medium cursor-pointer"
                             >
                               Low Priority
                             </button>
@@ -580,8 +579,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         </div>
 
                         {/* Status Options */}
-                        <div className="pt-1.5 border-t border-[var(--line)]">
-                          <span className="text-xs uppercase font-bold tracking-wider text-[var(--faint)] px-2 block mb-1">
+                        <div className="pt-1 border-t border-[var(--line)]">
+                          <span className="text-[10px] uppercase font-bold tracking-wider text-[var(--faint)] px-2 block mb-1">
                             Timeline / Status
                           </span>
                           <div className="space-y-0.5">
@@ -590,7 +589,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                                 setStatusFilter('today');
                                 setIsAddFilterOpen(false);
                               }}
-                              className="w-full text-left px-2.5 py-1.5 text-sm rounded-lg hover:bg-[var(--canvas)] text-[var(--ink)] cursor-pointer"
+                              className="w-full text-left px-2 py-1 text-xs rounded hover:bg-[var(--canvas)] text-[var(--ink)] cursor-pointer"
                             >
                               Due Today
                             </button>
@@ -599,7 +598,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                                 setStatusFilter('needsAttention');
                                 setIsAddFilterOpen(false);
                               }}
-                              className="w-full text-left px-2.5 py-1.5 text-sm rounded-lg hover:bg-[var(--canvas)] text-[var(--ink)] cursor-pointer"
+                              className="w-full text-left px-2 py-1 text-xs rounded hover:bg-[var(--canvas)] text-[var(--ink)] cursor-pointer"
                             >
                               Needs Attention (Overdue)
                             </button>
@@ -608,7 +607,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                                 setStatusFilter('upcoming');
                                 setIsAddFilterOpen(false);
                               }}
-                              className="w-full text-left px-2.5 py-1.5 text-sm rounded-lg hover:bg-[var(--canvas)] text-[var(--ink)] cursor-pointer"
+                              className="w-full text-left px-2 py-1 text-xs rounded hover:bg-[var(--canvas)] text-[var(--ink)] cursor-pointer"
                             >
                               Upcoming Schedule
                             </button>
@@ -622,21 +621,21 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   {(statusFilter !== 'all' ||
                     categoryFilter !== 'all' ||
                     priorityFilter !== 'all') && (
-                      <button
-                        onClick={() => {
-                          setStatusFilter('all');
-                          setCategoryFilter('all');
-                          setPriorityFilter('all');
-                        }}
-                        className="text-sm text-[var(--muted)] hover:text-[var(--ink)] underline cursor-pointer ml-1"
-                      >
-                        Clear all
-                      </button>
-                    )}
+                    <button
+                      onClick={() => {
+                        setStatusFilter('all');
+                        setCategoryFilter('all');
+                        setPriorityFilter('all');
+                      }}
+                      className="text-xs text-[var(--muted)] hover:text-[var(--ink)] underline cursor-pointer ml-1"
+                    >
+                      Clear all
+                    </button>
+                  )}
                 </div>
 
                 {/* Right: Task Count */}
-                <div className="text-sm text-[var(--muted)] font-medium">
+                <div className="text-xs text-[var(--muted)] font-medium">
                   Showing <strong className="text-[var(--ink)]">{displayedTasks.length}</strong> tasks
                 </div>
               </div>
@@ -644,58 +643,53 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
             {/* Task Rows Card Container */}
             {displayedTasks.length > 0 ? (
-              <div className="glass-card rounded-xl divide-y divide-[var(--line-glass)] shadow-md overflow-hidden">
+              <div className="vdb-task-panel bg-[var(--surface)] border border-[var(--line)] rounded-xl divide-y divide-[var(--line)] shadow-xs overflow-hidden">
                 {displayedTasks.map((task) => (
                   <TaskRow
                     key={task.id}
                     task={task}
                     onClick={onTaskClick}
                     onToggle={onToggleTask}
+                    onEdit={onEditTask}
+                    onTogglePin={onTogglePin}
+                    onDelete={onDeleteTask}
                     isPreview={isPreview}
                   />
                 ))}
               </div>
             ) : allTasks.length === 0 ? (
-              <div className="p-12 sm:p-16 text-center border border-dashed border-[var(--line-glass)] rounded-2xl bg-[var(--surface-glass-card)] backdrop-blur-md space-y-4">
-                <div className="w-16 h-16 rounded-2xl bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center mx-auto shadow-xs">
-                  <CheckSquare className="w-8 h-8" />
+              <div className="p-12 text-center border border-dashed border-[var(--line)] rounded-xl bg-[var(--surface)] space-y-3">
+                <div className="w-10 h-10 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center mx-auto">
+                  <CheckSquare className="w-5 h-5" />
                 </div>
-                <div className="space-y-1.5">
-                  <p className="text-2xl font-bold tracking-tight text-[var(--ink)]">Your workspace is empty</p>
-                  <p className="text-base text-[var(--muted)] max-w-md mx-auto leading-relaxed">
-                    Get started by creating your first task to track your personal, household, or work responsibilities.
-                  </p>
-                </div>
+                <p className="text-sm font-semibold text-[var(--ink)]">Your workspace is empty</p>
+                <p className="text-xs text-[var(--muted)] max-w-sm mx-auto">
+                  Get started by creating your first task to track your personal, household, or work responsibilities.
+                </p>
                 {onNewTaskClick && (
-                  <div className="pt-2">
-                    <Button variant="primary" size="md" onClick={onNewTaskClick} className="px-6 py-2.5 text-base font-semibold shadow-xs">
-                      <Plus className="w-5 h-5 mr-2" /> Create First Task
-                    </Button>
-                  </div>
+                  <Button variant="primary" size="sm" onClick={onNewTaskClick} className="mt-2">
+                    <Plus className="w-4 h-4 mr-1.5" /> Create First Task
+                  </Button>
                 )}
               </div>
             ) : (
-              <div className="p-12 sm:p-16 text-center border border-dashed border-[var(--line-glass)] rounded-2xl bg-[var(--surface-glass-card)] backdrop-blur-md space-y-4">
-                <div className="space-y-1.5">
-                  <p className="text-2xl font-bold tracking-tight text-[var(--ink)]">No tasks match your filters</p>
-                  <p className="text-base text-[var(--muted)] max-w-md mx-auto leading-relaxed">
-                    Try adjusting your active filters or clear them to view all responsibilities.
-                  </p>
-                </div>
-                <div className="pt-2">
-                  <Button
-                    variant="secondary"
-                    size="md"
-                    onClick={() => {
-                      setStatusFilter('all');
-                      setCategoryFilter('all');
-                      setPriorityFilter('all');
-                    }}
-                    className="px-6 py-2.5 text-base font-semibold"
-                  >
-                    Reset Filters
-                  </Button>
-                </div>
+              <div className="p-12 text-center border border-dashed border-[var(--line)] rounded-xl bg-[var(--surface)] space-y-2">
+                <p className="text-sm font-semibold text-[var(--ink)]">No tasks match your filters</p>
+                <p className="text-xs text-[var(--muted)]">
+                  Try adjusting your active filters or clear them to view all responsibilities.
+                </p>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setStatusFilter('all');
+                    setCategoryFilter('all');
+                    setPriorityFilter('all');
+                  }}
+                  className="mt-2"
+                >
+                  Reset Filters
+                </Button>
               </div>
             )}
           </section>
