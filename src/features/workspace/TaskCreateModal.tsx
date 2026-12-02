@@ -1,15 +1,7 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Button, Input, DatePicker, TimePicker } from '../../components/ui';
+import React, { useState, useEffect, useRef } from 'react';
+import { Button, Input } from '../../components/ui';
 import { SampleTask } from '../../data/sampleTasks';
-import { DEFAULT_CATEGORIES, type UserCategory } from '../../data/categories';
-import { X, Tag, CheckCircle2, AlertCircle, Plus } from 'lucide-react';
-import {
-  getTodayDateString,
-  getSevenDaysAgoDateString,
-  getCurrentTimeString,
-  getDefaultDueTime,
-  validateChronologicalDeadline,
-} from '../../utils/dateUtils';
+import { X, Tag, CheckCircle2 } from 'lucide-react';
 
 export interface TaskCreateModalProps {
   isOpen: boolean;
@@ -17,50 +9,44 @@ export interface TaskCreateModalProps {
   onCreateTask?: (task: SampleTask) => void;
   /** Clock used for "today" and validation. Defaults to the real current time. */
   now?: Date;
-  categories?: UserCategory[];
-  onAddCategory?: (category: { name: string; color?: string }) => Promise<UserCategory> | UserCategory;
+  /** Prefills used when the modal opens from a calendar day or timeline slot. */
   initialStartDate?: string;
   initialDueDate?: string;
   initialDueTime?: string;
+  // Accepted for compatibility with the workspace category settings; the
+  // restored early-creation form intentionally keeps its fixed category list.
+  categories?: Array<{ id: string; name: string }>;
+  onAddCategory?: (category: { name: string; color?: string }) => unknown;
+}
+
+function toInputDate(date?: Date): string | undefined {
+  if (!date) return undefined;
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
 
 export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({
   isOpen,
   onClose,
   onCreateTask,
-  now: nowProp,
-  categories = DEFAULT_CATEGORIES,
-  onAddCategory,
+  now,
+  initialStartDate,
   initialDueDate,
   initialDueTime,
 }) => {
-  const now = nowProp ?? new Date();
-  const todayStr = getTodayDateString(now);
-  const sevenDaysAgoStr = getSevenDaysAgoDateString(now);
-  const currentTimeStr = getCurrentTimeString(now);
-
+  const fallbackDate = initialDueDate ?? initialStartDate ?? toInputDate(now) ?? '2026-11-17';
+  const fallbackTime = initialDueTime ?? '17:00';
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [dueDate, setDueDate] = useState(() => initialDueDate || todayStr);
-  const [dueTime, setDueTime] = useState(() => initialDueTime ?? getDefaultDueTime());
+  const [dueDate, setDueDate] = useState(fallbackDate);
+  const [dueTime, setDueTime] = useState(fallbackTime);
   const [priority, setPriority] = useState<'high' | 'medium' | 'low' | ''>('medium');
-  const [category, setCategory] = useState<string>('personal');
-  const [isAddingCategory, setIsAddingCategory] = useState(false);
-  const [newCategoryName, setNewCategoryName] = useState('');
+  const [category, setCategory] = useState<'personal' | 'home' | 'work'>('personal');
   const [submittedNotice, setSubmittedNotice] = useState(false);
 
   const titleInputRef = useRef<HTMLInputElement>(null);
-
-  const validation = useMemo(() => {
-    return validateChronologicalDeadline({
-      dueDate,
-      dueTime,
-      now,
-    });
-  }, [dueDate, dueTime, now]);
-
-  const isFormValid = Boolean(title.trim()) && validation.isValid;
-  const isSelectedDateToday = dueDate === todayStr;
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -71,35 +57,33 @@ export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({
     if (isOpen) {
       window.addEventListener('keydown', handleKeyDown);
       setSubmittedNotice(false);
-
-      if (!dueDate) {
-        setDueDate(todayStr);
-      }
+      setDueDate(initialDueDate ?? initialStartDate ?? toInputDate(now) ?? '2026-11-17');
+      setDueTime(initialDueTime ?? '17:00');
       setTimeout(() => titleInputRef.current?.focus(), 50);
     }
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose, todayStr]);
+  }, [isOpen, onClose, now, initialStartDate, initialDueDate, initialDueTime]);
 
   if (!isOpen) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || !validation.isValid) return;
+    if (!title.trim()) return;
 
     const newTask: SampleTask = {
       id: `task-${Date.now()}`,
       title: title.trim(),
       description: description.trim() || undefined,
-      dueDate: validation.effectiveDueDate,
-      dueTime: validation.effectiveDueTime,
+      dueDate: dueDate || '2026-11-17',
+      dueTime: dueTime || '18:00',
       priority: (priority as 'high' | 'medium' | 'low') || undefined,
       state: 'active',
       category,
-      createdAt: validation.effectiveCreatedAt,
+      createdAt: '2026-11-17T12:00:00Z',
       checkpoints: [
         {
           id: `cp-${Date.now()}`,
-          timestamp: validation.effectiveCreatedAt,
+          timestamp: '2026-11-17T12:00:00Z',
           note: 'Task initialized in workspace.',
         },
       ],
@@ -108,13 +92,15 @@ export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({
     setSubmittedNotice(true);
     onCreateTask?.(newTask);
 
+    // Reset inputs
     setTitle('');
     setDescription('');
-    setDueDate(todayStr);
-    setDueTime(getDefaultDueTime());
+    setDueDate(fallbackDate);
+    setDueTime(fallbackTime);
     setPriority('medium');
     setCategory('personal');
 
+    // Close the popup so it does not remain stuck open
     onClose();
   };
 
@@ -123,11 +109,11 @@ export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="create-task-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-md animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in duration-150"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg bg-[var(--surface-glass-modal)] backdrop-blur-xl border border-[var(--line-glass)] rounded-2xl p-6 shadow-2xl relative max-h-[90vh] overflow-y-auto"
+        className="w-full max-w-lg bg-[var(--surface)] border border-[var(--line)] rounded-2xl p-6 shadow-2xl relative max-h-[90vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <button
@@ -138,32 +124,19 @@ export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({
           <X className="w-5 h-5" />
         </button>
 
-        <h2 id="create-task-title" className="text-2xl font-bold tracking-tight text-[var(--ink)]">
+        <h2 id="create-task-title" className="text-xl font-bold text-[var(--ink)]">
           Create New Task
         </h2>
-        <p className="text-sm text-[var(--muted)] mt-1.5 mb-6">
-          Define exact deadlines and chronological ownership for your next responsibility.
+        <p className="text-xs text-[var(--muted)] mt-1 mb-5">
+          Define exact deadlines and ownership for your next responsibility.
         </p>
 
         {submittedNotice && (
-          <div className="mb-5 p-4 rounded-xl bg-[var(--green-soft)] border border-[var(--green)]/30 text-sm text-[var(--green)] flex items-center gap-2.5">
-            <CheckCircle2 className="w-5 h-5 shrink-0" />
-            <p className="text-sm font-semibold leading-relaxed">
+          <div className="mb-5 p-3.5 rounded-xl bg-[var(--green-soft)] border border-[var(--green)]/30 text-xs text-[var(--green)] flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <p className="text-xs font-semibold leading-relaxed">
               Task successfully saved to your workspace.
             </p>
-          </div>
-        )}
-
-        {validation.generalError && (
-          <div
-            role="alert"
-            className="mb-5 p-4 rounded-xl bg-[var(--red-soft)] border border-[var(--red)]/30 text-sm text-[var(--red)] flex items-start gap-2.5 animate-in fade-in duration-150"
-          >
-            <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
-            <div>
-              <p className="font-semibold text-sm">Invalid Chronological Combination</p>
-              <p className="mt-0.5 text-xs leading-relaxed opacity-90">{validation.generalError}</p>
-            </div>
           </div>
         )}
 
@@ -178,7 +151,7 @@ export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({
           />
 
           <div>
-            <label className="block text-sm font-semibold text-[var(--muted)] mb-1.5">
+            <label className="block text-xs font-semibold text-[var(--muted)] mb-1.5">
               Description (Optional)
             </label>
             <textarea
@@ -186,118 +159,52 @@ export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({
               placeholder="Add key context, requirements, or links..."
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="w-full px-3.5 py-2.5 text-sm bg-[var(--surface)] text-[var(--ink)] placeholder-[var(--faint)] border border-[var(--line)] rounded-xl transition-colors focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-1 resize-none"
+              className="w-full px-3.5 py-2 text-sm bg-[var(--surface)] text-[var(--ink)] placeholder-[var(--faint)] border border-[var(--line)] rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-1 resize-none"
             />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <DatePicker
+            <Input
               label="Target Due Date *"
+              type="date"
               required
               value={dueDate}
-              onChange={setDueDate}
-              min={sevenDaysAgoStr}
-              today={todayStr}
-              error={validation.dateError}
-              helperText="Up to 7 days back, for work already started"
+              onChange={(e) => setDueDate(e.target.value)}
             />
 
-            <TimePicker
+            <Input
               label="Due Time (Optional)"
+              type="time"
               value={dueTime}
-              onChange={setDueTime}
-              minTime={isSelectedDateToday ? currentTimeStr : undefined}
-              error={validation.timeError}
-              helperText={
-                isSelectedDateToday
-                  ? `Must be after ${currentTimeStr} (defaults to 11:59 PM if omitted)`
-                  : 'Defaults to 11:59 PM if omitted'
-              }
+              onChange={(e) => setDueTime(e.target.value)}
+              helperText="Defaults to 23:59 if omitted"
             />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
             <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label htmlFor="create-task-category" className="block text-sm font-semibold text-[var(--muted)] flex items-center gap-1.5">
-                  <Tag className="w-3.5 h-3.5 text-[var(--faint)]" /> Category
-                </label>
-                {onAddCategory && !isAddingCategory && (
-                  <button
-                    type="button"
-                    onClick={() => setIsAddingCategory(true)}
-                    className="text-xs font-semibold text-[var(--accent)] hover:underline inline-flex items-center gap-0.5 cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> New
-                  </button>
-                )}
-              </div>
-
-              {isAddingCategory ? (
-                <div className="flex items-center gap-1.5 animate-in fade-in duration-100">
-                  <input
-                    type="text"
-                    value={newCategoryName}
-                    placeholder="e.g., Fitness"
-                    onChange={(e) => setNewCategoryName(e.target.value)}
-                    className="flex-1 px-3 py-2 text-sm bg-[var(--surface)] text-[var(--ink)] border border-[var(--line)] rounded-xl focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
-                    autoFocus
-                  />
-                  <Button
-                    type="button"
-                    variant="primary"
-                    size="sm"
-                    disabled={!newCategoryName.trim()}
-                    onClick={async () => {
-                      if (!newCategoryName.trim() || !onAddCategory) return;
-                      try {
-                        const created = await onAddCategory({ name: newCategoryName.trim() });
-                        setCategory(created.id);
-                        setNewCategoryName('');
-                        setIsAddingCategory(false);
-                      } catch {}
-                    }}
-                    className="px-3 py-2 text-xs font-semibold"
-                  >
-                    Add
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      setIsAddingCategory(false);
-                      setNewCategoryName('');
-                    }}
-                    className="px-2.5 py-2 text-xs"
-                  >
-                    Cancel
-                  </Button>
-                </div>
-              ) : (
-                <select
-                  id="create-task-category"
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-sm bg-[var(--surface)] text-[var(--ink)] border border-[var(--line)] rounded-xl focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
-                >
-                  {categories.map((cat) => (
-                    <option key={cat.id} value={cat.id}>
-                      {cat.name} {cat.isCustom ? '★' : ''}
-                    </option>
-                  ))}
-                </select>
-              )}
+              <label className="block text-xs font-semibold text-[var(--muted)] mb-1.5 flex items-center gap-1">
+                <Tag className="w-3 h-3 text-[var(--faint)]" /> Category
+              </label>
+              <select
+                value={category}
+                onChange={(e) => setCategory(e.target.value as any)}
+                className="w-full px-3 py-2 text-xs bg-[var(--surface)] text-[var(--ink)] border border-[var(--line)] rounded-lg focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+              >
+                <option value="personal">Personal</option>
+                <option value="home">Household / Living</option>
+                <option value="work">Work / Professional</option>
+              </select>
             </div>
 
             <div>
-              <label className="block text-sm font-semibold text-[var(--muted)] mb-1.5">
+              <label className="block text-xs font-semibold text-[var(--muted)] mb-1.5">
                 Priority Level
               </label>
               <select
                 value={priority}
                 onChange={(e) => setPriority(e.target.value as any)}
-                className="w-full px-3.5 py-2.5 text-sm bg-[var(--surface)] text-[var(--ink)] border border-[var(--line)] rounded-xl focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+                className="w-full px-3 py-2 text-xs bg-[var(--surface)] text-[var(--ink)] border border-[var(--line)] rounded-lg focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
               >
                 <option value="">None</option>
                 <option value="low">Low</option>
@@ -307,19 +214,12 @@ export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({
             </div>
           </div>
 
-          <div className="pt-5 border-t border-[var(--line)] flex items-center justify-end gap-3">
-            <Button type="button" variant="secondary" size="md" onClick={onClose} className="px-5 py-2.5 text-sm font-semibold">
+          <div className="pt-4 border-t border-[var(--line)] flex items-center justify-end gap-3">
+            <Button type="button" variant="secondary" size="sm" onClick={onClose}>
               Cancel
             </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              size="md"
-              disabled={!isFormValid}
-              aria-label="Create Task"
-              className="px-5 py-2.5 text-sm font-semibold"
-            >
-              Create Task
+            <Button type="submit" variant="primary" size="sm">
+              Save Task
             </Button>
           </div>
         </form>
