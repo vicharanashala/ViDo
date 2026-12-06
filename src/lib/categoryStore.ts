@@ -113,3 +113,36 @@ export async function updateUserCustomCategories(
     // ignore
   }
 }
+
+export interface BoardListEntry {
+  id: string;
+  title: string;
+}
+
+export async function fetchBoardLayout(uid?: string): Promise<BoardListEntry[] | null> {
+  try {
+    const headers = await getAuthHeaders(uid);
+    const res = await fetch('/api/user/categories/board-layout', { headers });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return Array.isArray(data) && data.length > 0 ? (data as BoardListEntry[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveBoardLayout(
+  uid: string | undefined,
+  lists: BoardListEntry[]
+): Promise<void> {
+  try {
+    const headers = await getAuthHeaders(uid);
+    await fetch('/api/user/categories/board-layout', {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({ lists }),
+    });
+  } catch {
+    // offline / test
+  }
+}

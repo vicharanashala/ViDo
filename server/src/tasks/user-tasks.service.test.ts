@@ -39,6 +39,11 @@ function makeTask(overrides: Partial<UserTask> = {}): UserTask {
     priority: 'medium',
     category: 'personal',
     state: 'active',
+    orderIndex: 0,
+    starred: false,
+    deadline: null,
+    recurrence: null,
+    subtasks: null,
     completedAt: null,
     deletedAt: null,
     deletionToken: null,
@@ -114,7 +119,7 @@ describe('UserTasksService', () => {
     expect(result).toHaveLength(1);
     expect(taskRepo.findMany).toHaveBeenLastCalledWith({
       where: { userId: user.uid, deletedAt: null },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ orderIndex: 'asc' }, { createdAt: 'desc' }],
     });
   });
 

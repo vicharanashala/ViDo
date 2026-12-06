@@ -184,13 +184,6 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
 
   const taskSubItems = [
     {
-      label: 'All Tasks',
-      path: tasksPath,
-      icon: CheckSquare,
-      iconColor: 'text-emerald-400',
-      count: totalTasks,
-    },
-    {
       label: "Today's Tasks",
       path: `${basePath}/today`,
       icon: Clock,

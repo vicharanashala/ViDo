@@ -23,6 +23,11 @@ export interface CreateUserTaskDto {
   category?: string;
   state?: 'active' | 'completed' | 'archived';
   completedAt?: string;
+  orderIndex?: number;
+  starred?: boolean;
+  deadline?: string;
+  recurrence?: Record<string, unknown>;
+  subtasks?: Array<{ id: string; title: string; completed: boolean }>;
   checkpoints?: Array<{ id: string; timestamp: string; note: string }>;
 }
 
@@ -40,17 +45,19 @@ function isRecordNotFound(error: unknown): boolean {
   );
 }
 
-function parseCheckpoints(raw: string | null) {
-  if (!raw) return [];
+function parseJson<T>(raw: string | null, fallback: T): T {
+  if (!raw) return fallback;
   try {
-    const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return JSON.parse(raw) as T;
   } catch {
-    return [];
+    return fallback;
   }
 }
 
 function formatTask(task: UserTask) {
+  const parsedCheckpoints = parseJson<unknown>(task.checkpoints, []);
+  const parsedSubtasks = parseJson<unknown>(task.subtasks, undefined);
+  const parsedRecurrence = parseJson<unknown>(task.recurrence, undefined);
   return {
     id: task.id,
     title: task.title,
@@ -61,8 +68,16 @@ function formatTask(task: UserTask) {
     priority: task.priority,
     category: task.category,
     state: task.state,
+    orderIndex: task.orderIndex,
+    starred: task.starred,
+    deadline: task.deadline ?? undefined,
+    recurrence:
+      parsedRecurrence && typeof parsedRecurrence === 'object'
+        ? parsedRecurrence
+        : undefined,
+    subtasks: Array.isArray(parsedSubtasks) ? parsedSubtasks : undefined,
     completedAt: task.completedAt?.toISOString(),
-    checkpoints: parseCheckpoints(task.checkpoints),
+    checkpoints: Array.isArray(parsedCheckpoints) ? parsedCheckpoints : [],
     createdAt: task.createdAt.toISOString(),
   };
 }
@@ -79,7 +94,7 @@ export class UserTasksService implements OnModuleInit {
     await this.purgeExpiredTasks(user.uid);
     const tasks = await this.prisma.userTask.findMany({
       where: { userId: user.uid, deletedAt: null },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ orderIndex: 'asc' }, { createdAt: 'desc' }],
     });
     return tasks.map(formatTask);
   }
@@ -113,11 +128,16 @@ export class UserTasksService implements OnModuleInit {
         title: dto.title,
         description: dto.description || null,
         startDate: dto.startDate || null,
-        dueDate: dto.dueDate,
+        dueDate: dto.dueDate ?? '',
         dueTime: dto.dueTime || null,
         priority: dto.priority || 'medium',
         category: dto.category || 'personal',
         state: dto.state || 'active',
+        orderIndex: dto.orderIndex ?? 0,
+        starred: Boolean(dto.starred),
+        deadline: dto.deadline || null,
+        recurrence: dto.recurrence ? JSON.stringify(dto.recurrence) : null,
+        subtasks: dto.subtasks ? JSON.stringify(dto.subtasks) : null,
         completedAt: dto.completedAt ? new Date(dto.completedAt) : null,
         checkpoints: dto.checkpoints ? JSON.stringify(dto.checkpoints) : null,
       },
@@ -136,6 +156,11 @@ export class UserTasksService implements OnModuleInit {
       'dueTime',
       'priority',
       'category',
+      'orderIndex',
+      'starred',
+      'deadline',
+      'recurrence',
+      'subtasks',
     ];
     const lifecycleFields: Array<keyof UpdateUserTaskDto> = [
       'state',
@@ -181,6 +206,15 @@ export class UserTasksService implements OnModuleInit {
       if (dto.dueTime !== undefined) data.dueTime = dto.dueTime || null;
       if (dto.priority !== undefined) data.priority = dto.priority;
       if (dto.category !== undefined) data.category = dto.category;
+      if (dto.orderIndex !== undefined) data.orderIndex = dto.orderIndex;
+      if (dto.starred !== undefined) data.starred = dto.starred;
+      if (dto.deadline !== undefined) data.deadline = dto.deadline || null;
+      if (dto.recurrence !== undefined) {
+        data.recurrence = dto.recurrence ? JSON.stringify(dto.recurrence) : null;
+      }
+      if (dto.subtasks !== undefined) {
+        data.subtasks = dto.subtasks ? JSON.stringify(dto.subtasks) : null;
+      }
     }
 
     try {

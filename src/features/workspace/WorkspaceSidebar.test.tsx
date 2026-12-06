@@ -107,8 +107,9 @@ describe('WorkspaceSidebar', () => {
       </MemoryRouter>
     );
 
-    // Sub-navigation items are rendered with their badges
-    expect(screen.getByRole('link', { name: /all tasks 15/i })).toBeInTheDocument();
+    // Primary Tasks link and sub-navigation items are rendered with their badges
+    expect(screen.getByRole('link', { name: /^tasks 15$/i })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /all tasks/i })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /today's tasks 6/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /upcoming 5/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /needs attention 4/i })).toBeInTheDocument();
@@ -118,14 +119,13 @@ describe('WorkspaceSidebar', () => {
     const collapseBtn = screen.getByRole('button', { name: /collapse task views/i });
     fireEvent.click(collapseBtn);
 
-    expect(screen.queryByRole('link', { name: /all tasks 15/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /today's tasks 6/i })).not.toBeInTheDocument();
 
     // Toggle expand again
     const expandBtn = screen.getByRole('button', { name: /expand task views/i });
     fireEvent.click(expandBtn);
 
-    expect(screen.getByRole('link', { name: /all tasks 15/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /today's tasks 6/i })).toBeInTheDocument();
   });
 
   it('renders a resizable separator handle and resizes sidebar when dragged', () => {

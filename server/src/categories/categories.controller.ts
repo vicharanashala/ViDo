@@ -2,12 +2,17 @@ import {
   Controller,
   Get,
   Post,
+  Put,
   Delete,
   Param,
   Body,
   UseGuards,
 } from '@nestjs/common';
-import { CategoriesService, CreateCategoryDto } from './categories.service';
+import {
+  CategoriesService,
+  CreateCategoryDto,
+  BoardListEntry,
+} from './categories.service';
 import { FirebaseAuthGuard } from '../auth/auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthenticatedUser } from '../auth/firebase-admin.service';
@@ -20,6 +25,19 @@ export class CategoriesController {
   @Get()
   async getCategories(@CurrentUser() user: AuthenticatedUser) {
     return this.categoriesService.getCategories(user);
+  }
+
+  @Get('board-layout')
+  async getBoardLayout(@CurrentUser() user: AuthenticatedUser) {
+    return this.categoriesService.getBoardLayout(user);
+  }
+
+  @Put('board-layout')
+  async saveBoardLayout(
+    @Body() body: { lists: BoardListEntry[] },
+    @CurrentUser() user: AuthenticatedUser
+  ) {
+    return this.categoriesService.saveBoardLayout(body?.lists ?? [], user);
   }
 
   @Post()

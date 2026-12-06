@@ -65,6 +65,8 @@ export interface DatePickerProps {
   error?: string;
   helperText?: string;
   id?: string;
+  /** 'center' centers inside the modal/viewport; 'beside' opens adjacent to the editing container/trigger. */
+  placement?: 'center' | 'beside';
 }
 
 export const DatePicker: React.FC<DatePickerProps> = ({
@@ -79,6 +81,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
   error,
   helperText,
   id,
+  placement = 'center',
 }) => {
   const generatedId = useId();
   const triggerId = id || `${generatedId}-trigger`;
@@ -106,9 +109,30 @@ export const DatePicker: React.FC<DatePickerProps> = ({
   const focusGridRef = useRef(false);
   const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
 
-  const updatePosition = () => {
+  const computeCoords = () => {
     const trigger = triggerRef.current?.getBoundingClientRect();
-    if (!trigger) return;
+    if (!trigger) return null;
+    const popover = popoverRef.current?.getBoundingClientRect();
+    const margin = 8;
+    const estimatedWidth = popover?.width ?? 296;
+    const estimatedHeight = popover?.height ?? 320;
+
+    if (placement === 'beside') {
+      const anchorEl = (triggerRef.current?.closest('[role="dialog"]') as HTMLElement | null) ?? triggerRef.current;
+      const anchor = anchorEl?.getBoundingClientRect() ?? trigger;
+      const spaceRight = window.innerWidth - anchor.right - margin;
+      let left =
+        spaceRight >= estimatedWidth + 10
+          ? anchor.right + 10
+          : anchor.left - estimatedWidth - 10;
+      let top = trigger.top - 12;
+      if (left + estimatedWidth > window.innerWidth - margin) left = window.innerWidth - estimatedWidth - margin;
+      if (left < margin) left = margin;
+      if (top + estimatedHeight > window.innerHeight - margin) top = window.innerHeight - estimatedHeight - margin;
+      if (top < margin) top = margin;
+      return { top, left };
+    }
+
     const modal = triggerRef.current?.closest('[role="dialog"][aria-modal="true"]') as HTMLElement | null;
     const container = modal?.getBoundingClientRect() ?? {
       left: 0,
@@ -116,10 +140,6 @@ export const DatePicker: React.FC<DatePickerProps> = ({
       width: window.innerWidth,
       height: window.innerHeight,
     };
-    const popover = popoverRef.current?.getBoundingClientRect();
-    const margin = 8;
-    const estimatedWidth = popover?.width ?? 296;
-    const estimatedHeight = popover?.height ?? 320;
     let left = container.left + container.width / 2 - estimatedWidth / 2;
     let top = container.top + container.height / 2 - estimatedHeight / 2;
     if (popover) {
@@ -128,7 +148,12 @@ export const DatePicker: React.FC<DatePickerProps> = ({
       if (top + popover.height > window.innerHeight - margin) top = window.innerHeight - popover.height - margin;
       if (top < margin) top = margin;
     }
-    setCoords({ top, left });
+    return { top, left };
+  };
+
+  const updatePosition = () => {
+    const next = computeCoords();
+    if (next) setCoords(next);
   };
 
   const openPopover = () => {
@@ -137,17 +162,8 @@ export const DatePicker: React.FC<DatePickerProps> = ({
     setView({ year: d.getFullYear(), month: d.getMonth() });
     setFocusDate(start);
     focusGridRef.current = true;
-    const modal = triggerRef.current?.closest('[role="dialog"][aria-modal="true"]') as HTMLElement | null;
-    const container = modal?.getBoundingClientRect() ?? {
-      left: 0,
-      top: 0,
-      width: window.innerWidth,
-      height: window.innerHeight,
-    };
-    setCoords({
-      top: container.top + container.height / 2 - 160,
-      left: container.left + container.width / 2 - 148,
-    });
+    const next = computeCoords();
+    if (next) setCoords(next);
     flushSync(() => {
       setOpen(true);
     });

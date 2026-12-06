@@ -30,6 +30,38 @@ export class TaskStoreApiError extends Error {
 // In-memory cache for offline/testing fallback
 const memoryTaskCache = new Map<string, SampleTask[]>();
 
+const getTasksStorageKey = (uid?: string): string =>
+  `vido_tasks_${uid || 'anonymous'}`;
+
+const readLocalTasks = (uid?: string): SampleTask[] | null => {
+  try {
+    const raw = localStorage.getItem(getTasksStorageKey(uid));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as SampleTask[]) : null;
+  } catch {
+    return null;
+  }
+};
+
+const writeLocalTasks = (uid: string | undefined, tasks: SampleTask[]): void => {
+  if (uid) {
+    memoryTaskCache.set(uid, tasks);
+  }
+  try {
+    localStorage.setItem(getTasksStorageKey(uid), JSON.stringify(tasks));
+  } catch {
+    // ignore storage quota / unavailable errors
+  }
+};
+
+const getCachedTasks = (uid?: string): SampleTask[] => {
+  if (uid && memoryTaskCache.has(uid)) {
+    return memoryTaskCache.get(uid)!;
+  }
+  return readLocalTasks(uid) ?? [];
+};
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
@@ -114,13 +146,10 @@ export async function fetchUserTasks(uid?: string): Promise<SampleTask[]> {
     }
     const data = await res.json();
     const tasks = Array.isArray(data) ? (data as SampleTask[]) : [];
-    if (uid) memoryTaskCache.set(uid, tasks);
+    writeLocalTasks(uid, tasks);
     return tasks;
-  } catch (err) {
-    if (uid && memoryTaskCache.has(uid)) {
-      return memoryTaskCache.get(uid)!;
-    }
-    return [];
+  } catch {
+    return getCachedTasks(uid);
   }
 }
 
@@ -136,16 +165,12 @@ export async function createUserTask(task: SampleTask, uid?: string): Promise<Sa
       throw new Error(`Failed to create task: ${res.statusText}`);
     }
     const created = await res.json();
-    if (uid) {
-      const current = memoryTaskCache.get(uid) || [];
-      memoryTaskCache.set(uid, [created, ...current]);
-    }
+    const current = getCachedTasks(uid);
+    writeLocalTasks(uid, [created, ...current.filter((t) => t.id !== created.id)]);
     return created;
-  } catch (err) {
-    if (uid) {
-      const current = memoryTaskCache.get(uid) || [];
-      memoryTaskCache.set(uid, [task, ...current]);
-    }
+  } catch {
+    const current = getCachedTasks(uid);
+    writeLocalTasks(uid, [task, ...current.filter((t) => t.id !== task.id)]);
     return task;
   }
 }
@@ -169,9 +194,9 @@ export async function updateUserTask(
       'INVALID_RESPONSE'
     );
   }
-  if (uid && memoryTaskCache.has(uid)) {
-    const current = memoryTaskCache.get(uid)!;
-    memoryTaskCache.set(
+  const current = getCachedTasks(uid);
+  if (current.length > 0 || memoryTaskCache.has(uid ?? '')) {
+    writeLocalTasks(
       uid,
       current.map((task) => (task.id === taskId ? response : task))
     );
@@ -197,9 +222,9 @@ export async function deleteUserTask(
     );
   }
 
-  if (uid && memoryTaskCache.has(uid)) {
-    const current = memoryTaskCache.get(uid)!;
-    memoryTaskCache.set(uid, current.filter((task) => task.id !== taskId));
+  const current = getCachedTasks(uid);
+  if (current.length > 0 || memoryTaskCache.has(uid ?? '')) {
+    writeLocalTasks(uid, current.filter((task) => task.id !== taskId));
   }
   return response;
 }
@@ -241,9 +266,9 @@ export async function restoreUserTask(
     );
   }
 
-  if (uid && memoryTaskCache.has(uid)) {
-    const current = memoryTaskCache.get(uid) || [];
-    memoryTaskCache.set(
+  const current = getCachedTasks(uid);
+  if (current.length > 0 || memoryTaskCache.has(uid ?? '')) {
+    writeLocalTasks(
       uid,
       [response, ...current.filter((task) => task.id !== taskId)].sort(
         (left, right) =>

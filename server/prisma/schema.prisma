@@ -102,8 +102,13 @@ model UserTask {
   dueTime     String?
   priority    String    @default("medium") // "low" | "medium" | "high"
   category    String    @default("personal") // "personal" | "home" | "work" | custom
-  state       String    @default("active") // "active" | "completed" | "archived"
-  completedAt DateTime?
+  state         String    @default("active") // "active" | "completed" | "archived"
+  orderIndex    Int       @default(0)
+  starred       Boolean   @default(false)
+  deadline      String?
+  recurrence    String?   // JSON serialized { enabled, rule, time?, endDate?, occurrences? }
+  subtasks      String?   // JSON serialized [{ id, title, completed }]
+  completedAt   DateTime?
   deletedAt   DateTime?
   deletionToken String?
   checkpoints String?   // JSON serialized checkpoints [{ id, timestamp, note }]
@@ -146,6 +151,12 @@ model UserPlanningTargets {
   userId    String   @id
   weekly    Int      @default(15)
   monthly   Int      @default(60)
+  updatedAt DateTime @updatedAt
+}
+
+model UserBoardSettings {
+  userId    String   @id
+  listsJson String?  // JSON serialized [{ id, title }] in exact board order
   updatedAt DateTime @updatedAt
 }
 
