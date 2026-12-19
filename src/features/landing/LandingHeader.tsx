@@ -20,17 +20,20 @@ export const LandingHeader: React.FC<LandingHeaderProps> = ({ onGoogleSignInClic
 
   return (
     <header className="sticky top-0 z-30 bg-[var(--canvas)]/95 backdrop-blur-xs border-b border-[var(--line)]">
-      <div className="max-w-[1400px] mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-4">
-        <Link to="/" className="flex items-center gap-2.5 shrink-0">
-          <div className="w-8 h-8 rounded-md bg-[var(--accent)] text-white flex items-center justify-center font-display font-extrabold text-sm">
-            V
-          </div>
-          <span className="font-display font-bold text-lg tracking-[-0.02em] text-[var(--ink)]">
-            ViDo
+      <div className="max-w-[1280px] mx-auto px-5 sm:px-8 h-[72px] flex items-center justify-between gap-4">
+        <Link to="/" className="flex items-center gap-2.5 shrink-0 group">
+          <span
+            className="w-[34px] h-[34px] rounded-[11px] bg-[var(--lime)] text-[var(--lime-ink)] flex items-center justify-center font-black text-[17px] -rotate-[7deg] transition-transform group-hover:rotate-0"
+            aria-hidden="true"
+          >
+            ✓
+          </span>
+          <span className="font-display font-extrabold text-[22px] tracking-[-0.04em] text-[#252f1e]">
+            ViDo<span className="text-[var(--dot-olive)]">.</span>
           </span>
         </Link>
 
-        <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-[var(--muted)]">
+        <nav className="hidden md:flex items-center gap-7 text-[14px] font-semibold text-[#626b5d]">
           <a href="#preview" className="hover:text-[var(--ink)] transition-colors">
             How it works
           </a>

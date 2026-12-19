@@ -210,7 +210,7 @@ export const TeamTaskCreateModal: React.FC<TeamTaskCreateModalProps> = ({
                 <option value="">Unassigned (Open Backlog)</option>
                 {members.map((member) => (
                   <option key={member.userId} value={member.userId}>
-                    {member.name} ({member.email})
+                    {member.name}
                   </option>
                 ))}
               </select>

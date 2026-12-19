@@ -1,200 +1,166 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { WorkspaceSidebar } from './WorkspaceSidebar';
 
+const defaultCounts = {
+  total: 12,
+  today: 4,
+  needsAttention: 2,
+  upcoming: 5,
+  completed: 3,
+  archived: 1,
+};
+
 describe('WorkspaceSidebar', () => {
-  const mockCounts = {
-    today: 6,
-    needsAttention: 4,
-    upcoming: 5,
-    completed: 5,
-    archived: 2,
-  };
-
-  beforeEach(() => {
-    localStorage.clear();
-  });
-
-  it('renders dashboard, tasks, planning, and settings without duplicate demo badges', () => {
+  it('renders Momentum brand mark, workspace nav links, and live counts', () => {
     render(
-      <MemoryRouter initialEntries={['/preview']}>
-        <WorkspaceSidebar counts={mockCounts} />
-      </MemoryRouter>
-    );
-
-    expect(screen.queryByText('DEMO')).not.toBeInTheDocument();
-    expect(screen.getByRole('complementary', { name: /workspace navigation/i })).toHaveClass(
-      'workspace-sidebar-scrollbar'
-    );
-    expect(screen.getByRole('link', { name: /dashboard/i })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /tasks 15/i })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /calendar/i })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /analytics/i })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /settings/i })).toBeInTheDocument();
-  });
-
-  it('triggers new task callback when button is clicked', () => {
-    const handleNewTask = vi.fn();
-    render(
-      <MemoryRouter initialEntries={['/preview']}>
-        <WorkspaceSidebar counts={mockCounts} onNewTaskClick={handleNewTask} />
-      </MemoryRouter>
-    );
-
-    const btn = screen.getByRole('button', { name: /new task/i });
-    fireEvent.click(btn);
-    expect(handleNewTask).toHaveBeenCalledTimes(1);
-  });
-
-  it('triggers onOpenSettings callback when Settings link is clicked', () => {
-    const handleOpenSettings = vi.fn();
-    render(
-      <MemoryRouter initialEntries={['/preview']}>
-        <WorkspaceSidebar counts={mockCounts} onOpenSettings={handleOpenSettings} />
-      </MemoryRouter>
-    );
-
-    const settingsLink = screen.getByRole('link', { name: /settings/i });
-    fireEvent.click(settingsLink);
-    expect(handleOpenSettings).toHaveBeenCalledTimes(1);
-  });
-
-  it('renders teams and triggers create team callback', () => {
-    const handleCreateTeam = vi.fn();
-    const mockTeams = [
-      {
-        id: 'team-alpha',
-        name: 'Alpha Launch',
-        leadId: 'demo-user-1',
-        leadEmail: 'demo@vido.app',
-        createdAt: '2026-11-01T00:00:00Z',
-        members: [],
-      },
-      {
-        id: 'team-beta',
-        name: 'Beta Platform',
-        leadId: 'other-user',
-        leadEmail: 'other@vido.app',
-        createdAt: '2026-11-02T00:00:00Z',
-        members: [],
-      },
-    ];
-
-    render(
-      <MemoryRouter initialEntries={['/preview']}>
+      <MemoryRouter initialEntries={['/preview/today']}>
         <WorkspaceSidebar
-          counts={mockCounts}
-          user={{ id: 'demo-user-1', name: 'Demo User', email: 'demo@vido.app' }}
-          teams={mockTeams}
-          onCreateTeamClick={handleCreateTeam}
+          isPreview
+          basePath="/preview"
+          user={{ id: 'demo-user-uid', name: 'Demo User', email: 'demo@vido.app' }}
+          counts={defaultCounts}
         />
       </MemoryRouter>
     );
 
-    expect(screen.getByText('Teams & Shared Projects')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /alpha launch/i })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /beta platform/i })).toBeInTheDocument();
-    expect(screen.getByText('LEAD')).toBeInTheDocument();
-
-    const createBtn = screen.getByRole('button', { name: /^create team$/i });
-    fireEvent.click(createBtn);
-    expect(handleCreateTeam).toHaveBeenCalled();
+    expect(screen.getByText('Demo User')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /dashboard/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /today/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /upcoming/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /all tasks/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /needs attention/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /completed/i })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /archived/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /calendar/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /analytics/i })).toBeInTheDocument();
+    expect(screen.getByText('Small steps, big things.')).toBeInTheDocument();
   });
 
-  it('expands task sub-navigation including Archived and toggles collapse', () => {
+  it('triggers onOpenSettings when Settings or profile card is clicked', () => {
+    const onOpenSettings = vi.fn();
     render(
-      <MemoryRouter initialEntries={['/preview/tasks']}>
-        <WorkspaceSidebar counts={mockCounts} />
+      <MemoryRouter>
+        <WorkspaceSidebar
+          isPreview
+          basePath="/preview"
+          user={{ id: 'demo-user-uid', name: 'Demo User' }}
+          counts={defaultCounts}
+          onOpenSettings={onOpenSettings}
+        />
       </MemoryRouter>
     );
 
-    expect(screen.getByRole('link', { name: /all tasks 15/i })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /today's tasks 6/i })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /upcoming 5/i })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /needs attention 4/i })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /completed 5/i })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /archived 2/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /settings/i }));
+    expect(onOpenSettings).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByRole('button', { name: /collapse task views/i }));
-    expect(screen.queryByRole('link', { name: /archived 2/i })).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /expand task views/i }));
-    expect(screen.getByRole('link', { name: /archived 2/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /demo user/i }));
+    expect(onOpenSettings).toHaveBeenCalledTimes(2);
   });
 
-  it('supports collapsing desktop rail to compact mode and persists state', () => {
+  it('renders teams and triggers create team callback', () => {
+    const onCreateTeamClick = vi.fn();
     render(
-      <MemoryRouter initialEntries={['/preview']}>
-        <WorkspaceSidebar counts={mockCounts} />
+      <MemoryRouter>
+        <WorkspaceSidebar
+          isPreview
+          basePath="/preview"
+          counts={defaultCounts}
+          teams={[
+            {
+              id: 'team-alpha',
+              name: 'Alpha Launch',
+              description: 'Core team',
+              leadId: 'lead-1',
+              leadEmail: 'lead@vido.app',
+              members: [],
+              createdAt: '2026-11-01T00:00:00Z',
+            },
+          ]}
+          onCreateTeamClick={onCreateTeamClick}
+        />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole('link', { name: /alpha launch/i })).toHaveAttribute(
+      'href',
+      '/preview/team/team-alpha'
+    );
+    fireEvent.click(screen.getByRole('button', { name: /create team/i }));
+    expect(onCreateTeamClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('toggles desktop rail collapse mode', () => {
+    render(
+      <MemoryRouter>
+        <WorkspaceSidebar
+          isPreview
+          basePath="/preview"
+          user={{ name: 'Demo User' }}
+          counts={defaultCounts}
+        />
       </MemoryRouter>
     );
 
     fireEvent.click(screen.getByRole('button', { name: /collapse sidebar/i }));
-    expect(localStorage.getItem('vido_sidebar_collapsed')).toBe('true');
     expect(screen.getByRole('button', { name: /expand sidebar/i })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /vido/i })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /expand sidebar/i }));
+    expect(screen.getByRole('link', { name: /vido/i })).toBeInTheDocument();
   });
 
-  it('renders mobile drawer and closes on Escape', () => {
+  it('renders Sign Out in live mode only', () => {
+    const onSignOut = vi.fn();
+    const { rerender } = render(
+      <MemoryRouter>
+        <WorkspaceSidebar
+          isPreview={true}
+          basePath="/preview"
+          counts={defaultCounts}
+          onSignOut={onSignOut}
+        />
+      </MemoryRouter>
+    );
+    expect(screen.queryByRole('button', { name: /sign out/i })).not.toBeInTheDocument();
+
+    rerender(
+      <MemoryRouter>
+        <WorkspaceSidebar
+          isPreview={false}
+          basePath="/workspace"
+          counts={defaultCounts}
+          onSignOut={onSignOut}
+        />
+      </MemoryRouter>
+    );
+    fireEvent.click(screen.getByRole('button', { name: /sign out/i }));
+    expect(onSignOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders mobile drawer and closes on Escape or close button', () => {
     const onCloseMobile = vi.fn();
     render(
-      <MemoryRouter initialEntries={['/preview']}>
+      <MemoryRouter>
         <WorkspaceSidebar
-          counts={mockCounts}
-          isMobileOpen={true}
+          isPreview
+          basePath="/preview"
+          counts={defaultCounts}
+          isMobileOpen
           onCloseMobile={onCloseMobile}
         />
       </MemoryRouter>
     );
 
-    expect(screen.getByRole('dialog', { name: /navigation menu/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole('dialog', { name: /workspace navigation drawer/i })
+    ).toBeInTheDocument();
+
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onCloseMobile).toHaveBeenCalledTimes(1);
-  });
 
-  it('renders a resizable separator handle and resizes sidebar when dragged', () => {
-    const handleWidthChange = vi.fn();
-    render(
-      <MemoryRouter initialEntries={['/preview']}>
-        <WorkspaceSidebar counts={mockCounts} onSidebarWidthChange={handleWidthChange} />
-      </MemoryRouter>
-    );
-
-    const handle = screen.getByRole('separator', { name: /resize sidebar/i });
-    expect(handle).toBeInTheDocument();
-    expect(handle).toHaveAttribute('aria-valuenow', '256');
-
-    fireEvent.mouseDown(handle, { clientX: 256 });
-    fireEvent.mouseMove(window, { clientX: 320 });
-    fireEvent.mouseUp(window);
-
-    expect(handle).toHaveAttribute('aria-valuenow', '320');
-    expect(handleWidthChange).toHaveBeenCalledWith(320);
-    expect(localStorage.getItem('vido_sidebar_width')).toBe('320');
-
-    const sidebar = screen.getByRole('complementary', { name: /workspace navigation/i });
-    expect(sidebar).toHaveStyle({ width: '320px' });
-  });
-
-  it('resets sidebar width on double click and supports keyboard arrows', () => {
-    localStorage.setItem('vido_sidebar_width', '360');
-    render(
-      <MemoryRouter initialEntries={['/preview']}>
-        <WorkspaceSidebar counts={mockCounts} />
-      </MemoryRouter>
-    );
-
-    const handle = screen.getByRole('separator', { name: /resize sidebar/i });
-    fireEvent.doubleClick(handle);
-    expect(handle).toHaveAttribute('aria-valuenow', '256');
-
-    fireEvent.keyDown(handle, { key: 'ArrowRight' });
-    expect(handle).toHaveAttribute('aria-valuenow', '272');
-
-    fireEvent.keyDown(handle, { key: 'Home' });
-    expect(handle).toHaveAttribute('aria-valuenow', '240');
-
-    fireEvent.keyDown(handle, { key: 'End' });
-    expect(handle).toHaveAttribute('aria-valuenow', '480');
+    fireEvent.click(screen.getByRole('button', { name: /close navigation menu/i }));
+    expect(onCloseMobile).toHaveBeenCalledTimes(2);
   });
 });

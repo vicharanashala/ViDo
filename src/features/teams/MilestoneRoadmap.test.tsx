@@ -85,7 +85,7 @@ describe('MilestoneRoadmap & TeamHeader', () => {
       expect(screen.getByRole('heading', { name: /alpha launch project/i })).toBeInTheDocument();
       expect(screen.getByText(/delivering the public release by q4/i)).toBeInTheDocument();
       expect(screen.getByText(/team lead/i)).toBeInTheDocument();
-      expect(screen.getByText(/roster \(2\):/i)).toBeInTheDocument();
+      expect(screen.getByText(/2 members/i)).toBeInTheDocument();
 
       const inviteBtn = screen.getByRole('button', { name: /invite member/i });
       fireEvent.click(inviteBtn);

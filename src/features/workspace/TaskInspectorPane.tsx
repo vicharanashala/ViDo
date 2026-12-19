@@ -13,6 +13,7 @@ import {
   Compass,
 } from 'lucide-react';
 import { SampleTask } from '../../data/sampleTasks';
+import { sortCheckpointsNewestFirst } from '../../data/taskFilters';
 import { DEFAULT_CATEGORIES, type UserCategory } from '../../data/categories';
 import { Badge, Button, Input, DatePicker, TimePicker } from '../../components/ui';
 import {
@@ -259,7 +260,7 @@ export const TaskInspectorPane: React.FC<TaskInspectorPaneProps> = ({
             className="rounded-xl border border-[var(--red)]/30 bg-[var(--red-soft)] p-3.5 text-sm text-[var(--red)]"
           >
             <p className="font-semibold">Delete “{task.title}”?</p>
-            <p className="text-xs mt-0.5">You can restore it within 60 seconds.</p>
+            <p className="text-xs mt-0.5">You can restore it within 10 seconds.</p>
             <div className="mt-3 flex justify-end gap-2">
               <Button variant="secondary" size="sm" onClick={() => setIsConfirmingDelete(false)} disabled={isDeleting}>
                 Cancel
@@ -447,56 +448,81 @@ export const TaskInspectorPane: React.FC<TaskInspectorPaneProps> = ({
             <History className="w-3.5 h-3.5 text-[var(--accent)]" /> Checkpoint Log ({task.checkpoints?.length || 0})
           </h3>
 
+          {/* Inline Checkpoint Composer (directly above newest-first log) */}
+          {onAddCheckpoint && !isEditing && (
+            <form
+              onSubmit={handleCheckpointSubmit}
+              className="flex items-center gap-2"
+            >
+              <input
+                type="text"
+                value={checkpointNote}
+                onChange={(e) => setCheckpointNote(e.target.value)}
+                placeholder="Log a progress update or checkpoint..."
+                aria-label="Log checkpoint note"
+                disabled={isAddingCheckpoint}
+                className="flex-1 min-w-0 px-3 py-2 text-sm bg-[var(--canvas)] text-[var(--ink)] placeholder-[var(--faint)] border border-[var(--line)] rounded-lg hover:border-[var(--line-strong)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+              />
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                disabled={!checkpointNote.trim() || isAddingCheckpoint}
+                className="py-2 px-3.5 shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                {isAddingCheckpoint ? 'Saving…' : 'Log Note'}
+              </Button>
+            </form>
+          )}
+
           {task.checkpoints && task.checkpoints.length > 0 ? (
-            <ol className="space-y-3 relative before:absolute before:left-[7px] before:top-2 before:bottom-2 before:w-px before:bg-[var(--line)]">
-              {task.checkpoints.map((cp) => (
-                <li key={cp.id} className="relative pl-6">
-                  <span
-                    className="w-3.5 h-3.5 rounded-full bg-[var(--accent-soft)] border-2 border-[var(--accent)] absolute left-0 top-1"
-                    aria-hidden="true"
-                  />
-                  <div className="text-[11px] font-medium text-[var(--faint)] tabular-nums">
-                    {formatReadableTimestamp(cp.timestamp)}
-                  </div>
-                  <p className="text-sm text-[var(--ink)] leading-relaxed mt-0.5">{cp.note}</p>
-                </li>
-              ))}
+            <ol className="space-y-3 pt-3">
+              {(() => {
+                const ordered = sortCheckpointsNewestFirst(task.checkpoints);
+                return ordered.map((cp, idx) => {
+                  const isFirst = idx === 0;
+                  const isLast = idx === ordered.length - 1;
+                  return (
+                    <li key={cp.id} className="relative pl-6">
+                      {isFirst && (
+                        <span
+                          className="w-px bg-gradient-to-t from-[var(--line-strong)] to-transparent absolute left-[6.5px] -top-3 h-3"
+                          aria-hidden="true"
+                        />
+                      )}
+                      {!isLast && (
+                        <span
+                          className="w-px bg-[var(--line)] absolute left-[6.5px] top-[18px] -bottom-4"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span
+                        className={`w-3.5 h-3.5 rounded-full absolute left-0 top-1 ${
+                          isFirst
+                            ? 'bg-[var(--accent)] ring-4 ring-[var(--accent-soft)]'
+                            : isLast
+                              ? 'bg-[var(--line-strong)]'
+                              : 'bg-[var(--surface)] border-2 border-[var(--line-strong)]'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <div className="text-[11px] font-medium text-[var(--faint)] tabular-nums">
+                        {formatReadableTimestamp(cp.timestamp)}
+                      </div>
+                      <p className="text-sm text-[var(--ink)] leading-relaxed mt-0.5">{cp.note}</p>
+                    </li>
+                  );
+                });
+              })()}
             </ol>
           ) : (
             <p className="text-sm text-[var(--faint)] italic">
-              No progress notes logged yet. Record your first checkpoint below.
+              No progress notes logged yet.
             </p>
           )}
         </div>
       </div>
-
-      {/* Pinned Inline Checkpoint Composer */}
-      {onAddCheckpoint && !isEditing && (
-        <form
-          onSubmit={handleCheckpointSubmit}
-          className="p-4 border-t border-[var(--line)] bg-[var(--canvas)]/70 flex items-center gap-2 shrink-0"
-        >
-          <input
-            type="text"
-            value={checkpointNote}
-            onChange={(e) => setCheckpointNote(e.target.value)}
-            placeholder="Log a progress update or checkpoint..."
-            aria-label="Log checkpoint note"
-            disabled={isAddingCheckpoint}
-            className="flex-1 min-w-0 px-3 py-2 text-sm bg-[var(--surface)] text-[var(--ink)] placeholder-[var(--faint)] border border-[var(--line)] rounded-lg hover:border-[var(--line-strong)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
-          />
-          <Button
-            type="submit"
-            variant="primary"
-            size="sm"
-            disabled={!checkpointNote.trim() || isAddingCheckpoint}
-            className="py-2 px-3.5 shrink-0"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            {isAddingCheckpoint ? 'Saving…' : 'Log Note'}
-          </Button>
-        </form>
-      )}
     </section>
   );
 };

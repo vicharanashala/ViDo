@@ -1,25 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Link, NavLink, useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import {
   Search,
   Filter,
-  LogOut,
-  ChevronRight,
-  ChevronDown,
-  Settings,
-  Sliders,
-  ArrowLeft,
-  Palette,
+  Menu,
   Check,
   Plus,
-  Users,
   X,
-  CheckSquare,
-  Clock,
-  AlertCircle,
-  Calendar,
-  CheckCircle2,
-  Archive,
 } from 'lucide-react';
 import { NotificationBell } from '../teams/NotificationBell';
 import { getTeamRepository } from '../teams/teamRepository';
@@ -65,668 +52,296 @@ export interface WorkspaceTopBarProps {
 
 const PRIORITY_OPTIONS: { value: GlobalPriorityFilter; label: string }[] = [
   { value: 'all', label: 'All Priorities' },
-  { value: 'high', label: 'High' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'low', label: 'Low' },
+  { value: 'high', label: 'High Priority' },
+  { value: 'medium', label: 'Medium Priority' },
+  { value: 'low', label: 'Low Priority' },
   { value: 'none', label: 'No Priority' },
 ];
 
 export const WorkspaceTopBar: React.FC<WorkspaceTopBarProps> = ({
   isPreview = true,
   user,
-  authMode: _authMode,
-  searchQuery: controlledSearch,
+  searchQuery = '',
   onSearchChange,
-  priorityFilter: controlledPriority,
+  priorityFilter = 'all',
   onPriorityFilterChange,
-  onSearchFocus,
-  onOpenSettings,
+  onOpenMobileMenu,
   onNewTaskClick,
-  onCreateTeamClick,
-  onSignOut,
   invitations: propInvitations,
-  onRespondInvitation,
-  currentDate: propCurrentDate,
+  onRespondInvitation: propOnRespond,
+  currentDate,
   basePath = '/preview',
-  isSettings: propIsSettings,
+  isSettings = false,
   teams = [],
-  counts,
 }) => {
   const location = useLocation();
-  const isSettingsPage = propIsSettings ?? location.pathname.endsWith('/settings');
-  const userName = isPreview ? 'Demo User' : user?.name || 'User';
-  const userInitials = isPreview
-    ? 'DU'
-    : userName
-        .split(' ')
-        .map((n) => n[0])
-        .join('')
-        .slice(0, 2)
-        .toUpperCase();
-  const userEmail = isPreview ? 'demo@vido.app' : user?.email || 'workspace@vido.app';
-  const userId = isPreview ? 'demo-user-uid' : user?.id || 'user-1';
-
-  const [internalSearch, setInternalSearch] = useState('');
-  const [internalPriority, setInternalPriority] = useState<GlobalPriorityFilter>('all');
-  const [isFilterMenuOpen, setIsFilterMenuOpen] = useState(false);
-  const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
-  const [isTeamsMenuOpen, setIsTeamsMenuOpen] = useState(false);
-  const [isTasksMenuOpen, setIsTasksMenuOpen] = useState(false);
-
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [invitations, setInvitations] = useState<TeamInvitation[]>(propInvitations || []);
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const filterMenuRef = useRef<HTMLDivElement>(null);
-  const profileMenuRef = useRef<HTMLDivElement>(null);
-  const teamsMenuRef = useRef<HTMLDivElement>(null);
-  const tasksMenuRef = useRef<HTMLDivElement>(null);
+  const filterRef = useRef<HTMLDivElement>(null);
 
-  const searchQuery = controlledSearch ?? internalSearch;
-  const priorityFilter = controlledPriority ?? internalPriority;
+  const userEmail = user?.email || 'demo@vido.app';
+  const userName = user?.name || (isPreview ? 'Demo User' : 'Account');
+  const userId = user?.id || 'demo-user-uid';
+  const formattedDate = currentDate || formatTopBarDate();
 
-  const setSearchQuery = (next: string) => {
-    setInternalSearch(next);
-    onSearchChange?.(next);
-  };
-
-  const setPriorityFilter = (next: GlobalPriorityFilter) => {
-    setInternalPriority(next);
-    onPriorityFilterChange?.(next);
-    setIsFilterMenuOpen(false);
-  };
-
-  const [displayDate, setDisplayDate] = useState<string>(() => propCurrentDate ?? formatTopBarDate());
-
+  // Sync invitations
   useEffect(() => {
-    if (propCurrentDate) {
-      setDisplayDate(propCurrentDate);
+    if (propInvitations) {
+      setInvitations(propInvitations);
       return;
     }
-    const interval = setInterval(() => {
-      setDisplayDate(formatTopBarDate());
-    }, 60000);
-    return () => clearInterval(interval);
-  }, [propCurrentDate]);
+    const repo = getTeamRepository();
+    let mounted = true;
+    repo
+      .getInvitations(userEmail)
+      .then((list) => {
+        if (mounted) setInvitations(list);
+      })
+      .catch(() => undefined);
+    const unsub = repo.subscribeToInvitations(userEmail, (list) => {
+      if (mounted) setInvitations(list);
+    });
+    return () => {
+      mounted = false;
+      unsub();
+    };
+  }, [userEmail, propInvitations]);
 
+  // Keyboard shortcuts: Cmd/Ctrl+K or '/' focuses search
   useEffect(() => {
-    if (isSettingsPage) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
+    const handleKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         searchInputRef.current?.focus();
-        searchInputRef.current?.select();
+      } else if (e.key === '/' && !isTyping) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      } else if (e.key === 'Escape') {
+        setFilterOpen(false);
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isSettingsPage]);
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, []);
 
+  // Outside click closes filter menu
   useEffect(() => {
-    if (!isFilterMenuOpen && !isProfileMenuOpen && !isTeamsMenuOpen && !isTasksMenuOpen) return;
-
-    const handleClickOutside = (e: MouseEvent) => {
-      if (filterMenuRef.current && !filterMenuRef.current.contains(e.target as Node)) {
-        setIsFilterMenuOpen(false);
-      }
-      if (profileMenuRef.current && !profileMenuRef.current.contains(e.target as Node)) {
-        setIsProfileMenuOpen(false);
-      }
-      if (teamsMenuRef.current && !teamsMenuRef.current.contains(e.target as Node)) {
-        setIsTeamsMenuOpen(false);
-      }
-      if (tasksMenuRef.current && !tasksMenuRef.current.contains(e.target as Node)) {
-        setIsTasksMenuOpen(false);
+    const handleDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (filterRef.current && !filterRef.current.contains(target)) {
+        setFilterOpen(false);
       }
     };
+    document.addEventListener('mousedown', handleDown);
+    return () => document.removeEventListener('mousedown', handleDown);
+  }, []);
 
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setIsFilterMenuOpen(false);
-        setIsProfileMenuOpen(false);
-        setIsTeamsMenuOpen(false);
-        setIsTasksMenuOpen(false);
-      }
-    };
-
-    document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('keydown', handleEscape);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('keydown', handleEscape);
-    };
-  }, [isFilterMenuOpen, isProfileMenuOpen, isTeamsMenuOpen, isTasksMenuOpen]);
-
-  const [internalInvitations, setInternalInvitations] = useState<TeamInvitation[]>([]);
-
-  useEffect(() => {
-    if (propInvitations !== undefined) return;
-    const repo = getTeamRepository();
-    const unsubscribe = repo.subscribeToInvitations(userEmail, (invites) => {
-      setInternalInvitations(invites);
-    });
-    return unsubscribe;
-  }, [userEmail, propInvitations]);
-
-  const activeInvitations = propInvitations ?? internalInvitations;
-
-  const handleRespond = async (invitationId: string, accept: boolean) => {
-    if (onRespondInvitation) {
-      await onRespondInvitation(invitationId, accept);
+  const handleRespondInvite = async (invitationId: string, accept: boolean) => {
+    if (propOnRespond) {
+      await propOnRespond(invitationId, accept);
       return;
     }
     const repo = getTeamRepository();
     await repo.respondToInvitation(invitationId, accept, {
       id: userId,
-      email: userEmail,
       name: userName,
+      email: userEmail,
     });
+    setInvitations((prev) => prev.filter((inv) => inv.id !== invitationId));
   };
 
-  const activePriorityLabel =
-    PRIORITY_OPTIONS.find((opt) => opt.value === priorityFilter)?.label ?? 'All Priorities';
+  // Derive clean breadcrumb label
+  const getBreadcrumb = (): { section: string; page: string } => {
+    if (isSettings || location.pathname.startsWith(`${basePath}/settings`)) {
+      return { section: 'Workspace', page: 'Settings' };
+    }
+    if (location.pathname.startsWith(`${basePath}/team/`)) {
+      const teamId = location.pathname.slice(`${basePath}/team/`.length).split('/')[0];
+      const match = teams.find((t) => t.id === teamId);
+      return { section: 'Teams', page: match?.name || 'Team Space' };
+    }
+    const sub = location.pathname.replace(basePath, '').replace(/^\/+/, '').split('/')[0];
+    const map: Record<string, string> = {
+      '': 'Dashboard',
+      dashboard: 'Dashboard',
+      today: 'Today',
+      upcoming: 'Upcoming',
+      tasks: 'All Tasks',
+      'needs-attention': 'Needs Attention',
+      completed: 'Completed',
+      archived: 'Archived',
+      calendar: 'Calendar',
+      analytics: 'Analytics',
+    };
+    return { section: 'Workspace', page: map[sub] || 'Dashboard' };
+  };
 
-  const tabClass = ({ isActive }: { isActive: boolean }) =>
-    `relative h-full inline-flex items-center gap-1.5 px-3 text-sm font-medium whitespace-nowrap transition-colors ${
-      isActive
-        ? 'text-[var(--ink)] font-semibold after:absolute after:inset-x-1.5 after:bottom-0 after:h-0.5 after:bg-[var(--accent)]'
-        : 'text-[var(--muted)] hover:text-[var(--ink)]'
-    }`;
-
-  const isTeamActive = location.pathname.startsWith(`${basePath}/team/`);
-  const isTasksActive =
-    location.pathname === `${basePath}/tasks` ||
-    location.pathname === `${basePath}/today` ||
-    location.pathname === `${basePath}/needs-attention` ||
-    location.pathname === `${basePath}/upcoming` ||
-    location.pathname === `${basePath}/completed` ||
-    location.pathname === `${basePath}/archived`;
-
-  const activeTasksLabel =
-    location.pathname === `${basePath}/today`
-      ? 'Today'
-      : location.pathname === `${basePath}/needs-attention`
-      ? 'Attention'
-      : location.pathname === `${basePath}/upcoming`
-      ? 'Upcoming'
-      : location.pathname === `${basePath}/completed`
-      ? 'Completed'
-      : location.pathname === `${basePath}/archived`
-      ? 'Archived'
-      : null;
-
-  const taskViewItems = [
-    {
-      label: 'All Tasks',
-      desc: 'Active task workbench',
-      to: `${basePath}/tasks`,
-      icon: CheckSquare,
-      count: counts?.total,
-      tone: 'text-[var(--ink)]',
-    },
-    {
-      label: "Today's Work",
-      desc: 'Due before end of day',
-      to: `${basePath}/today`,
-      icon: Clock,
-      count: counts?.today,
-      tone: 'text-[var(--accent)]',
-    },
-    {
-      label: 'Needs Attention',
-      desc: 'Overdue or urgent items',
-      to: `${basePath}/needs-attention`,
-      icon: AlertCircle,
-      count: counts?.needsAttention,
-      tone: 'text-[var(--red)]',
-    },
-    {
-      label: 'Upcoming',
-      desc: 'Scheduled beyond today',
-      to: `${basePath}/upcoming`,
-      icon: Calendar,
-      count: counts?.upcoming,
-      tone: 'text-[var(--muted)]',
-    },
-    {
-      label: 'Completed',
-      desc: 'Delivered task history',
-      to: `${basePath}/completed`,
-      icon: CheckCircle2,
-      count: counts?.completed,
-      tone: 'text-[var(--green)]',
-    },
-    {
-      label: 'Archived',
-      desc: 'Shelved tasks & logs',
-      to: `${basePath}/archived`,
-      icon: Archive,
-      count: counts?.archived,
-      tone: 'text-[var(--faint)]',
-    },
-  ];
+  const crumb = getBreadcrumb();
 
   return (
     <header
-      className={`sticky ${
+      className={`sticky z-30 h-[72px] bg-[var(--canvas)]/95 backdrop-blur-sm border-b border-[var(--line)] px-4 sm:px-8 flex items-center justify-between gap-3 ${
         isPreview ? 'top-[42px]' : 'top-0'
-      } z-30 bg-[var(--rail)] border-b border-[var(--line)]`}
+      }`}
     >
-      {/* Row 1: Brand, Global Search, Priority Filter, Primary CTA, Account */}
-      <div className="px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0 shrink-0">
-          <Link to={basePath} className="flex items-center gap-2 shrink-0">
-            <span className="w-7 h-7 rounded-md bg-[var(--accent)] text-white flex items-center justify-center font-display font-extrabold text-sm">
-              V
-            </span>
-            <span className="font-display font-bold text-base tracking-[-0.02em] text-[var(--ink)]">
-              ViDo
-            </span>
-          </Link>
+      {/* Left: Mobile Menu + Compact Logo + Breadcrumb */}
+      <div className="flex items-center gap-3 min-w-0">
+        {onOpenMobileMenu && (
+          <button
+            type="button"
+            onClick={onOpenMobileMenu}
+            aria-label="Open navigation menu"
+            className="lg:hidden p-2 -ml-2 rounded-[10px] text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface)] border border-transparent hover:border-[var(--line)] cursor-pointer"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+        )}
 
-          {isSettingsPage ? (
-            <div className="flex items-center gap-1.5 text-sm pl-2 border-l border-[var(--line-strong)]">
-              <Link to={basePath} className="text-[var(--muted)] hover:text-[var(--ink)]">
-                Workspace
-              </Link>
-              <ChevronRight className="w-3.5 h-3.5 text-[var(--faint)]" />
-              <span className="font-semibold text-[var(--ink)] inline-flex items-center gap-1">
-                <Settings className="w-3.5 h-3.5 text-[var(--accent)]" /> Settings
-              </span>
-            </div>
-          ) : (
-            <span className="hidden md:inline-block text-xs text-[var(--faint)] pl-3 border-l border-[var(--line-strong)] tabular-nums" data-testid="topbar-date">
-              {displayDate}
-            </span>
-          )}
-        </div>
+        <Link
+          to={basePath}
+          className="lg:hidden flex items-center gap-2 shrink-0"
+          aria-label="ViDo Home"
+        >
+          <span
+            className="w-7 h-7 rounded-[9px] bg-[var(--lime)] text-[var(--lime-ink)] flex items-center justify-center font-black text-sm -rotate-[7deg]"
+            aria-hidden="true"
+          >
+            ✓
+          </span>
+        </Link>
 
-        <div className="flex items-center gap-2 sm:gap-2.5 flex-1 justify-end min-w-0">
-          {isSettingsPage ? (
-            <>
-              <span className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-[var(--surface)] text-[var(--muted)] border border-[var(--line)]">
-                <Sliders className="w-3.5 h-3.5 text-[var(--accent)]" /> Preferences & Customization
-              </span>
-              <Link
-                to={basePath}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--line)] bg-[var(--surface)] text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-hover)] transition-colors"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" /> Back to Dashboard
-              </Link>
-            </>
-          ) : (
-            <>
-              <div className="relative flex-1 max-w-[200px] sm:max-w-xs">
-                <Search className="w-3.5 h-3.5 text-[var(--faint)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  ref={searchInputRef}
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  onFocus={onSearchFocus}
-                  placeholder="Search tasks..."
-                  aria-label="Search tasks"
-                  className="w-full pl-8 pr-11 py-1.5 text-sm bg-[var(--surface)] border border-[var(--line)] rounded-lg text-[var(--ink)] placeholder-[var(--faint)] hover:border-[var(--line-strong)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] transition-colors"
-                />
-                {searchQuery ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSearchQuery('');
-                      searchInputRef.current?.focus();
-                    }}
-                    aria-label="Clear search"
-                    className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded text-[var(--faint)] hover:text-[var(--ink)] cursor-pointer"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                ) : (
-                  <kbd className="hidden sm:inline-block absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-mono text-[var(--faint)] bg-[var(--canvas)] border border-[var(--line)] px-1.5 py-0.5 rounded pointer-events-none">
-                    ⌘K
-                  </kbd>
-                )}
-              </div>
+        <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-[14px] min-w-0">
+          <span className="hidden sm:inline text-[#777f70] font-medium">
+            {crumb.section}
+          </span>
+          <span className="hidden sm:inline text-[#a4aa9e]" aria-hidden="true">
+            /
+          </span>
+          <span className="font-bold text-[var(--ink)] truncate">{crumb.page}</span>
+        </nav>
 
-              <div className="relative shrink-0" ref={filterMenuRef}>
-                <button
-                  type="button"
-                  onClick={() => setIsFilterMenuOpen((prev) => !prev)}
-                  aria-label="Filter tasks by priority"
-                  aria-expanded={isFilterMenuOpen}
-                  aria-haspopup="menu"
-                  className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
-                    priorityFilter !== 'all'
-                      ? 'bg-[var(--accent-soft)] border-[var(--accent)]/40 text-[var(--accent)] font-semibold'
-                      : 'bg-[var(--surface)] border-[var(--line)] text-[var(--muted)] hover:text-[var(--ink)] hover:border-[var(--line-strong)]'
-                  }`}
-                >
-                  <Filter className="w-3.5 h-3.5 shrink-0" />
-                  <span className="hidden md:inline">{activePriorityLabel}</span>
-                </button>
-
-                {isFilterMenuOpen && (
-                  <div
-                    role="menu"
-                    aria-label="Priority filter options"
-                    className="absolute right-0 top-full mt-1.5 w-44 p-1 bg-[var(--surface)] border border-[var(--line)] rounded-xl shadow-lg z-40"
-                  >
-                    {PRIORITY_OPTIONS.map((option) => {
-                      const isSelected = priorityFilter === option.value;
-                      return (
-                        <button
-                          key={option.value}
-                          type="button"
-                          role="menuitemradio"
-                          aria-checked={isSelected}
-                          onClick={() => setPriorityFilter(option.value)}
-                          className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-sm transition-colors cursor-pointer ${
-                            isSelected
-                              ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'
-                              : 'text-[var(--ink)] hover:bg-[var(--canvas)]'
-                          }`}
-                        >
-                          <span>{option.label}</span>
-                          {isSelected && <Check className="w-3.5 h-3.5" />}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {onNewTaskClick && (
-                <Button variant="primary" size="sm" onClick={onNewTaskClick} className="px-3 py-1.5 text-xs sm:text-sm font-semibold shrink-0">
-                  <Plus className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">New Task</span>
-                </Button>
-              )}
-            </>
-          )}
-
-          <NotificationBell invitations={activeInvitations} onRespond={handleRespond} />
-
-          <div className="relative pl-1.5 border-l border-[var(--line-strong)] shrink-0" ref={profileMenuRef}>
-            <button
-              type="button"
-              onClick={() => setIsProfileMenuOpen((prev) => !prev)}
-              aria-label={`Account menu for ${userName}`}
-              aria-expanded={isProfileMenuOpen}
-              aria-haspopup="menu"
-              className="flex items-center gap-2 p-1 rounded-lg hover:bg-[var(--surface)]/70 transition-colors cursor-pointer"
-            >
-              <div className="w-7 h-7 rounded-full bg-[var(--accent)] text-white font-bold text-xs flex items-center justify-center shrink-0">
-                {userInitials}
-              </div>
-              <span className="hidden xl:inline text-xs font-semibold text-[var(--ink)]">
-                {userName}
-              </span>
-            </button>
-
-            {isProfileMenuOpen && (
-              <div
-                role="menu"
-                aria-label="Account actions"
-                className="absolute right-0 top-full mt-1.5 w-52 p-1 bg-[var(--surface)] border border-[var(--line)] rounded-xl shadow-lg z-40"
-              >
-                <div className="px-2.5 py-2 border-b border-[var(--line)] mb-1">
-                  <p className="text-xs font-semibold text-[var(--ink)] truncate">{userName}</p>
-                  <p className="text-[11px] text-[var(--faint)] truncate">{userEmail}</p>
-                </div>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setIsProfileMenuOpen(false);
-                    onOpenSettings?.();
-                  }}
-                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-sm text-[var(--ink)] hover:bg-[var(--canvas)] cursor-pointer"
-                >
-                  <Settings className="w-4 h-4 text-[var(--faint)]" />
-                  <span>Settings</span>
-                </button>
-                <Link
-                  to="/style-lab"
-                  role="menuitem"
-                  onClick={() => setIsProfileMenuOpen(false)}
-                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-sm text-[var(--ink)] hover:bg-[var(--canvas)]"
-                >
-                  <Palette className="w-4 h-4 text-[var(--faint)]" />
-                  <span>Theme Lab</span>
-                </Link>
-                {onSignOut && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setIsProfileMenuOpen(false);
-                      onSignOut();
-                    }}
-                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-sm text-[var(--red)] hover:bg-[var(--red-soft)] cursor-pointer mt-0.5"
-                  >
-                    <LogOut className="w-4 h-4" />
-                    <span>Sign Out</span>
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
+        <span
+          data-testid="topbar-date"
+          className="hidden xl:inline-block ml-2 pl-3 border-l border-[var(--line)] text-xs text-[var(--faint)] tabular-nums"
+        >
+          {formattedDate}
+        </span>
       </div>
 
-      {/* Row 2: Clean Top Navigation Bar with Unified Tasks & Teams Dropdowns */}
-      {!isSettingsPage && (
-        <nav
-          aria-label="Workspace navigation"
-          className="px-3 sm:px-6 h-[44px] border-t border-[var(--line)] bg-[var(--surface)] flex items-center justify-between gap-2 relative"
-        >
-          <div className="flex items-center gap-0.5 h-full">
-            <NavLink to={basePath} end className={tabClass}>
-              Dashboard
-            </NavLink>
-
-            {/* Unified Tasks Dropdown covering all task views, priorities & quick create */}
-            <div className="relative h-full flex items-center" ref={tasksMenuRef}>
-              <button
-                type="button"
-                onClick={() => setIsTasksMenuOpen((prev) => !prev)}
-                aria-expanded={isTasksMenuOpen}
-                aria-haspopup="menu"
-                className={`relative h-full inline-flex items-center gap-1.5 px-3 text-sm font-medium whitespace-nowrap transition-colors cursor-pointer ${
-                  isTasksActive || isTasksMenuOpen
-                    ? 'text-[var(--ink)] font-semibold after:absolute after:inset-x-1.5 after:bottom-0 after:h-0.5 after:bg-[var(--accent)]'
-                    : 'text-[var(--muted)] hover:text-[var(--ink)]'
-                }`}
-              >
-                <span>Tasks</span>
-                {activeTasksLabel && (
-                  <span className="text-xs font-medium text-[var(--accent)] hidden sm:inline">
-                    · {activeTasksLabel}
-                  </span>
-                )}
-                {counts?.total !== undefined && !activeTasksLabel && (
-                  <span className="text-[11px] tabular-nums text-[var(--faint)]">
-                    {counts.total}
-                  </span>
-                )}
-                <ChevronDown
-                  className={`w-3.5 h-3.5 text-[var(--faint)] transition-transform duration-150 ${
-                    isTasksMenuOpen ? 'rotate-180 text-[var(--accent)]' : ''
-                  }`}
-                />
-              </button>
-
-              {isTasksMenuOpen && (
-                <div
-                  role="menu"
-                  aria-label="Tasks menu"
-                  className="absolute left-0 top-full mt-1.5 w-[min(20rem,calc(100vw-1.5rem))] p-1.5 bg-[var(--surface)] border border-[var(--line)] rounded-xl shadow-lg z-50"
-                >
-                  <div className="px-2.5 pt-1.5 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--faint)]">
-                    Task Views
-                  </div>
-                  <div className="space-y-0.5">
-                    {taskViewItems.map((item) => {
-                      const Icon = item.icon;
-                      const isCurrent = location.pathname === item.to;
-                      return (
-                        <Link
-                          key={item.to}
-                          to={item.to}
-                          role="menuitem"
-                          onClick={() => setIsTasksMenuOpen(false)}
-                          className={`flex items-center justify-between gap-3 px-2.5 py-2 rounded-lg transition-colors ${
-                            isCurrent
-                              ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                              : 'hover:bg-[var(--canvas)] text-[var(--ink)]'
-                          }`}
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <Icon className={`w-4 h-4 shrink-0 ${isCurrent ? 'text-[var(--accent)]' : item.tone}`} />
-                            <div className="min-w-0">
-                              <span className="block text-sm font-medium leading-tight">
-                                {item.label}
-                              </span>
-                              <span className="block text-[11px] text-[var(--faint)] leading-tight mt-0.5">
-                                {item.desc}
-                              </span>
-                            </div>
-                          </div>
-                          {item.count !== undefined && (
-                            <span
-                              className={`text-xs tabular-nums font-semibold shrink-0 px-1.5 py-0.5 rounded-md ${
-                                isCurrent
-                                  ? 'bg-[var(--surface)] text-[var(--accent)]'
-                                  : item.to.endsWith('/needs-attention') && item.count > 0
-                                  ? 'bg-[var(--red-soft)] text-[var(--red)]'
-                                  : 'text-[var(--muted)]'
-                              }`}
-                            >
-                              {item.count}
-                            </span>
-                          )}
-                        </Link>
-                      );
-                    })}
-                  </div>
-
-                  {/* Quick Priority Filters */}
-                  <div className="mt-1.5 pt-2 border-t border-[var(--line)] px-2.5 pb-1">
-                    <span className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--faint)] mb-1.5">
-                      Filter by Priority
-                    </span>
-                    <div className="flex flex-wrap gap-1">
-                      {PRIORITY_OPTIONS.map((opt) => {
-                        const isSelected = priorityFilter === opt.value;
-                        return (
-                          <button
-                            key={opt.value}
-                            type="button"
-                            role="menuitemradio"
-                            aria-checked={isSelected}
-                            onClick={() => {
-                              setPriorityFilter(opt.value);
-                              setIsTasksMenuOpen(false);
-                            }}
-                            className={`px-2 py-1 rounded-md text-xs font-medium border transition-colors cursor-pointer ${
-                              isSelected
-                                ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
-                                : 'bg-[var(--canvas)] text-[var(--muted)] border-[var(--line)] hover:text-[var(--ink)]'
-                            }`}
-                          >
-                            {opt.value === 'all' ? 'All' : opt.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {onNewTaskClick && (
-                    <div className="mt-1.5 pt-1.5 border-t border-[var(--line)]">
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setIsTasksMenuOpen(false);
-                          onNewTaskClick();
-                        }}
-                        className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-sm font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]/70 transition-colors cursor-pointer"
-                      >
-                        <Plus className="w-4 h-4" />
-                        <span>Create New Task</span>
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-
-            <NavLink to={`${basePath}/calendar`} className={tabClass}>
-              Calendar
-            </NavLink>
-            <NavLink to={`${basePath}/analytics`} className={tabClass}>
-              Analytics
-            </NavLink>
-          </div>
-
-          {/* Teams Menu */}
-          <div className="relative shrink-0" ref={teamsMenuRef}>
+      {/* Right: Search + Priority Filter + Notifications + Lime Primary CTA */}
+      <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+        <div className="relative w-[150px] sm:w-[220px] md:w-[250px]">
+          <Search
+            className="w-3.5 h-3.5 text-[#697261] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+            aria-hidden="true"
+          />
+          <input
+            ref={searchInputRef}
+            type="search"
+            value={searchQuery}
+            onChange={(e) => onSearchChange?.(e.target.value)}
+            placeholder="Search tasks..."
+            aria-label="Search tasks"
+            className="w-full pl-8 pr-10 py-2 text-[13.5px] bg-[var(--surface)] border border-[#dce2d4] rounded-[10px] text-[var(--ink)] placeholder-[#697261] hover:border-[var(--line-strong)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] transition-colors"
+          />
+          {searchQuery ? (
             <button
               type="button"
-              onClick={() => setIsTeamsMenuOpen((prev) => !prev)}
-              aria-expanded={isTeamsMenuOpen}
-              aria-haspopup="menu"
-              className={`relative inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium whitespace-nowrap rounded-lg cursor-pointer transition-colors ${
-                isTeamActive
-                  ? 'text-[var(--accent)] font-semibold bg-[var(--accent-soft)]/70'
-                  : 'text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--canvas)]'
-              }`}
+              onClick={() => onSearchChange?.('')}
+              aria-label="Clear search"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-[var(--faint)] hover:text-[var(--ink)] cursor-pointer"
             >
-              <Users className="w-3.5 h-3.5" />
-              <span>Teams</span>
-              <ChevronDown className="w-3.5 h-3.5" />
+              <X className="w-3.5 h-3.5" />
             </button>
+          ) : (
+            <kbd className="hidden sm:inline-block absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-mono text-[#697261] bg-[var(--canvas)] border border-[#e0e4d8] px-1.5 py-0.2 rounded-[5px] pointer-events-none">
+              /
+            </kbd>
+          )}
+        </div>
 
-            {isTeamsMenuOpen && (
-              <div
-                role="menu"
-                aria-label="Teams menu"
-                className="absolute right-0 top-full mt-1.5 w-56 p-1 bg-[var(--surface)] border border-[var(--line)] rounded-xl shadow-lg z-50"
-              >
-                {teams.length > 0 ? (
-                  teams.map((team) => (
-                    <Link
-                      key={team.id}
-                      to={`${basePath}/team/${team.id}`}
-                      role="menuitem"
-                      onClick={() => setIsTeamsMenuOpen(false)}
-                      className="flex items-center justify-between px-2.5 py-2 rounded-lg text-sm text-[var(--ink)] hover:bg-[var(--canvas)]"
-                    >
-                      <span className="truncate">{team.name}</span>
-                      {team.leadId === (user?.id || 'demo-user-1') && (
-                        <span className="text-[10px] font-mono px-1.5 py-0.5 bg-[var(--accent-soft)] text-[var(--accent)] rounded font-semibold">
-                          LEAD
-                        </span>
-                      )}
-                    </Link>
-                  ))
-                ) : (
-                  <p className="px-2.5 py-2 text-xs text-[var(--faint)]">No teams yet</p>
-                )}
-                {onCreateTeamClick && (
+        {/* Priority Filter */}
+        <div ref={filterRef} className="relative">
+          <button
+            type="button"
+            onClick={() => setFilterOpen((o) => !o)}
+            aria-haspopup="menu"
+            aria-expanded={filterOpen}
+            aria-label="Filter by priority"
+            className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-[10px] text-xs font-semibold border transition-colors cursor-pointer ${
+              priorityFilter !== 'all'
+                ? 'bg-[var(--accent-soft)] text-[var(--accent-ink)] border-[var(--accent-badge)]'
+                : 'bg-[var(--surface)] text-[#5e6856] border-[var(--line)] hover:border-[var(--line-strong)] hover:text-[var(--ink)]'
+            }`}
+          >
+            <Filter className="w-3.5 h-3.5" />
+            <span className="hidden md:inline">
+              {priorityFilter === 'all'
+                ? 'Filter'
+                : PRIORITY_OPTIONS.find((p) => p.value === priorityFilter)?.label.replace(' Priority', '')}
+            </span>
+          </button>
+
+          {filterOpen && (
+            <div
+              role="menu"
+              aria-label="Priority filter options"
+              className="absolute right-0 mt-2 w-44 rounded-[13px] bg-[var(--surface)] border border-[var(--line)] shadow-[0_12px_32px_rgba(36,43,32,0.12)] py-1.5 z-50"
+            >
+              {PRIORITY_OPTIONS.map((opt) => {
+                const selected = priorityFilter === opt.value;
+                return (
                   <button
+                    key={opt.value}
                     type="button"
-                    role="menuitem"
+                    role="menuitemradio"
+                    aria-checked={selected}
                     onClick={() => {
-                      setIsTeamsMenuOpen(false);
-                      onCreateTeamClick();
+                      onPriorityFilterChange?.(opt.value);
+                      setFilterOpen(false);
                     }}
-                    className="w-full flex items-center gap-1.5 px-2.5 py-2 mt-1 border-t border-[var(--line)] text-sm font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)]/50 rounded-b-lg cursor-pointer"
+                    className={`w-full flex items-center justify-between px-3.5 py-2 text-xs font-semibold text-left transition-colors cursor-pointer ${
+                      selected
+                        ? 'bg-[var(--accent-soft)] text-[var(--accent-ink)]'
+                        : 'text-[var(--ink)] hover:bg-[var(--surface-hover)]'
+                    }`}
                   >
-                    <Plus className="w-3.5 h-3.5" /> Create Team
+                    <span>{opt.label}</span>
+                    {selected && <Check className="w-3.5 h-3.5 text-[var(--accent)]" />}
                   </button>
-                )}
-              </div>
-            )}
-          </div>
-        </nav>
-      )}
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <NotificationBell
+          invitations={invitations}
+          onRespond={handleRespondInvite}
+        />
+
+        {onNewTaskClick && (
+          <Button
+            type="button"
+            variant="primary"
+            size="md"
+            onClick={onNewTaskClick}
+            className="px-3.5 sm:px-4 py-2 text-[13.5px] font-bold"
+          >
+            <Plus className="w-4 h-4 stroke-[2.5]" />
+            <span className="hidden sm:inline">New Task</span>
+          </Button>
+        )}
+      </div>
     </header>
   );
 };

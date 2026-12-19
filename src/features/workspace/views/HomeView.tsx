@@ -1,21 +1,28 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { SampleTask, SAMPLE_TASKS, BENCHMARK_DATE_STR, BENCHMARK_DATE_TIME } from '../../../data/sampleTasks';
+import {
+  SampleTask,
+  SAMPLE_TASKS,
+  BENCHMARK_DATE_STR,
+  BENCHMARK_DATE_TIME,
+} from '../../../data/sampleTasks';
 import { getHomeDashboardTasks, HomeDashboardTasks } from '../../../data/taskFilters';
-import { toDateStr } from '../../../data/taskDeadline';
 import { DEFAULT_CATEGORIES, type UserCategory } from '../../../data/categories';
 import { TaskInspectorPane } from '../TaskInspectorPane';
-import { Badge, Button } from '../../../components/ui';
 import {
-  CheckCircle2,
-  AlertCircle,
-  Clock,
-  Plus,
-  Search,
+  Check,
   MessageSquare,
   Inbox,
+  Plus,
+  Sparkles,
+  X,
+  ArrowUpDown,
 } from 'lucide-react';
 import type { GlobalPriorityFilter } from '../WorkspaceTopBar';
-import { getDefaultDueTime, getTodayDateString, getCurrentTimeString } from '../../../utils/dateUtils';
+import {
+  getDefaultDueTime,
+  getTodayDateString,
+  getCurrentTimeString,
+} from '../../../utils/dateUtils';
 
 export interface HomeViewProps {
   isPreview?: boolean;
@@ -43,6 +50,7 @@ export interface HomeViewProps {
 }
 
 export type StatusFilter = 'all' | 'today' | 'needsAttention' | 'upcoming' | 'completed';
+type SortMode = 'default' | 'alpha' | 'priority';
 
 function formatShortDate(dateStr: string): string {
   const parts = dateStr.split('-').map(Number);
@@ -53,15 +61,50 @@ function formatShortDate(dateStr: string): string {
   });
 }
 
+function getCategoryDotColor(category: string): string {
+  const lower = category.toLowerCase();
+  if (lower === 'work') return 'var(--cat-work)';
+  if (lower === 'personal') return 'var(--cat-personal)';
+  if (lower === 'learning') return 'var(--cat-learning)';
+  if (lower === 'home' || lower === 'wellness') return 'var(--cat-wellness)';
+  return 'var(--dot-olive)';
+}
+
+function buildWeekStrip(anchorStr: string): Array<{
+  dateStr: string;
+  dayLabel: string;
+  dayNum: number;
+}> {
+  const [y, m, d] = anchorStr.split('-').map(Number);
+  const anchor = new Date(y, m - 1, d);
+  const dayOfWeek = anchor.getDay(); // 0=Sun..6=Sat
+  const diffToMon = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+  const monday = new Date(y, m - 1, d + diffToMon);
+  const labels = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+  return labels.map((dayLabel, i) => {
+    const dt = new Date(monday);
+    dt.setDate(monday.getDate() + i);
+    const yyyy = dt.getFullYear();
+    const mm = String(dt.getMonth() + 1).padStart(2, '0');
+    const dd = String(dt.getDate()).padStart(2, '0');
+    return {
+      dateStr: `${yyyy}-${mm}-${dd}`,
+      dayLabel,
+      dayNum: dt.getDate(),
+    };
+  });
+}
+
 export const HomeView: React.FC<HomeViewProps> = ({
   isPreview = true,
   now: nowProp,
   tasks,
   categories = DEFAULT_CATEGORIES,
+  dashboard: propDashboard,
   initialTab = 'dashboard',
-  initialStatus = 'today',
+  initialStatus,
   searchQuery = '',
-  priorityFilter: globalPriorityFilter = 'all',
+  priorityFilter = 'all',
   onClearGlobalFilters,
   onToggleTask,
   onCreateTask,
@@ -70,386 +113,836 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onDeleteTask,
   onNewTaskClick,
 }) => {
-  const [currentNow, setCurrentNow] = useState<Date>(() => nowProp ?? new Date());
-  const allTasks = tasks ?? SAMPLE_TASKS;
-  const benchmarkDateStr = isPreview ? BENCHMARK_DATE_STR : toDateStr(currentNow);
-  const benchmarkDateTime = isPreview ? BENCHMARK_DATE_TIME : currentNow.toISOString();
-  const todayRef = isPreview ? BENCHMARK_DATE_STR : toDateStr(currentNow);
+  const now = nowProp ?? new Date();
+  const realTodayStr = getTodayDateString(now);
+  const currentTimeStr = getCurrentTimeString(now);
+  const effectiveAnchorStr = isPreview ? BENCHMARK_DATE_STR : realTodayStr;
 
-  const currentDashboard = useMemo(
-    () => getHomeDashboardTasks(allTasks, benchmarkDateStr, benchmarkDateTime, todayRef),
-    [allTasks, benchmarkDateStr, benchmarkDateTime, todayRef]
+  const taskPool = tasks ?? SAMPLE_TASKS;
+  const nonArchived = useMemo(
+    () => taskPool.filter((t) => !t.isArchived),
+    [taskPool]
   );
 
-  const [scope, setScope] = useState<StatusFilter>(
-    initialTab === 'tasks' ? 'all' : initialStatus
+  const dashboard = useMemo(() => {
+    if (propDashboard) return propDashboard;
+    return getHomeDashboardTasks(
+      taskPool,
+      isPreview ? BENCHMARK_DATE_STR : realTodayStr,
+      isPreview ? BENCHMARK_DATE_TIME : now.toISOString(),
+      realTodayStr
+    );
+  }, [propDashboard, taskPool, isPreview, realTodayStr, now]);
+
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>(
+    initialStatus ?? (initialTab === 'tasks' ? 'all' : 'today')
   );
-  const [categoryFilter, setCategoryFilter] = useState<string>('all');
-  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
-  const [showMobileInspector, setShowMobileInspector] = useState(false);
+  const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [selectedDateStr, setSelectedDateStr] = useState<string | null>(null);
+  const [sortMode, setSortMode] = useState<SortMode>('default');
   const [quickTitle, setQuickTitle] = useState('');
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [inspectorOpen, setInspectorOpen] = useState(false);
 
   useEffect(() => {
-    setScope(initialTab === 'tasks' ? 'all' : initialStatus);
+    setStatusFilter(initialStatus ?? (initialTab === 'tasks' ? 'all' : 'today'));
+    setSelectedDateStr(null);
   }, [initialTab, initialStatus]);
 
-  useEffect(() => {
-    if (nowProp) {
-      setCurrentNow(nowProp);
-      return;
+  // Buckets & counts
+  const isOverdue = (task: SampleTask) => {
+    if (task.state !== 'active') return false;
+    const ref = isPreview ? BENCHMARK_DATE_STR : realTodayStr;
+    if (task.dueDate < ref && task.dueDate !== realTodayStr) return true;
+    if (task.dueDate === realTodayStr && task.dueTime && task.dueTime < currentTimeStr) {
+      return !isPreview;
     }
-    const interval = window.setInterval(() => setCurrentNow(new Date()), 60000);
-    return () => window.clearInterval(interval);
-  }, [nowProp]);
+    return false;
+  };
 
-  const scopeTasks = useMemo(() => {
-    let base: SampleTask[];
-    if (scope === 'today') base = currentDashboard.today.items;
-    else if (scope === 'needsAttention') base = currentDashboard.needsAttention.items;
-    else if (scope === 'upcoming') base = currentDashboard.upcoming.items;
-    else if (scope === 'completed') base = currentDashboard.recentlyCompleted.items;
-    else base = allTasks.filter((t) => t.state === 'active' && !t.isArchived);
+  const todayTasks = useMemo(
+    () =>
+      nonArchived.filter(
+        (t) =>
+          t.dueDate === effectiveAnchorStr ||
+          t.dueDate === realTodayStr
+      ),
+    [nonArchived, effectiveAnchorStr, realTodayStr]
+  );
+  const todayActiveCount = todayTasks.filter((t) => t.state === 'active').length;
+  const todayDoneCount = todayTasks.filter((t) => t.state === 'completed').length;
+  const todayTotalCount = todayTasks.length;
+  const completionPct =
+    todayTotalCount > 0 ? Math.round((todayDoneCount / todayTotalCount) * 100) : 0;
 
-    if (categoryFilter !== 'all') {
-      base = base.filter((t) => t.category === categoryFilter);
+  const totalCompleted = nonArchived.filter((t) => t.state === 'completed').length;
+  const dailyGoalTarget = Math.max(5, Math.min(8, todayTotalCount || 5));
+  const dailyGoalPct = Math.min(100, Math.round((todayDoneCount / dailyGoalTarget) * 100));
+
+  const counts = useMemo(() => {
+    const today = nonArchived.filter(
+      (t) =>
+        t.state === 'active' &&
+        (t.dueDate === effectiveAnchorStr || t.dueDate === realTodayStr)
+    ).length;
+    const needsAttention = nonArchived.filter((t) => isOverdue(t)).length;
+    const upcoming = nonArchived.filter(
+      (t) =>
+        t.state === 'active' &&
+        t.dueDate > effectiveAnchorStr &&
+        t.dueDate !== realTodayStr
+    ).length;
+    const completed = nonArchived.filter((t) => t.state === 'completed').length;
+    return {
+      all: nonArchived.length,
+      today,
+      needsAttention,
+      upcoming,
+      completed,
+    };
+  }, [nonArchived, effectiveAnchorStr, realTodayStr, currentTimeStr, isPreview]);
+
+  const filteredTasks = useMemo(() => {
+    let list = [...nonArchived];
+
+    if (selectedDateStr) {
+      list = list.filter((t) => t.dueDate === selectedDateStr);
+    } else if (statusFilter === 'today') {
+      list = list.filter(
+        (t) =>
+          t.state === 'active' &&
+          (t.dueDate === effectiveAnchorStr || t.dueDate === realTodayStr)
+      );
+    } else if (statusFilter === 'needsAttention') {
+      list = list.filter((t) => isOverdue(t));
+    } else if (statusFilter === 'upcoming') {
+      list = list.filter(
+        (t) =>
+          t.state === 'active' &&
+          t.dueDate > effectiveAnchorStr &&
+          t.dueDate !== realTodayStr
+      );
+    } else if (statusFilter === 'completed') {
+      list = list.filter((t) => t.state === 'completed');
     }
-    return base;
-  }, [scope, currentDashboard, allTasks, categoryFilter]);
 
-  const activeTask = useMemo(() => {
-    if (selectedTaskId) {
-      const fromScope = scopeTasks.find((t) => t.id === selectedTaskId);
-      if (fromScope) return fromScope;
-      const fromAll = allTasks.find((t) => t.id === selectedTaskId);
-      if (fromAll) return fromAll;
+    if (selectedCategory !== 'all') {
+      list = list.filter(
+        (t) => t.category.toLowerCase() === selectedCategory.toLowerCase()
+      );
     }
-    return scopeTasks[0] ?? null;
-  }, [selectedTaskId, scopeTasks, allTasks]);
 
+    if (priorityFilter !== 'all') {
+      list = list.filter((t) => (t.priority || 'none') === priorityFilter);
+    }
+
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase().trim();
+      list = list.filter(
+        (t) =>
+          t.title.toLowerCase().includes(q) ||
+          (t.description || '').toLowerCase().includes(q) ||
+          t.category.toLowerCase().includes(q)
+      );
+    }
+
+    const priorityRank: Record<string, number> = { high: 0, medium: 1, low: 2, none: 3 };
+    if (sortMode === 'alpha') {
+      list.sort((a, b) => a.title.localeCompare(b.title));
+    } else if (sortMode === 'priority') {
+      list.sort(
+        (a, b) =>
+          (priorityRank[a.priority || 'none'] ?? 3) -
+          (priorityRank[b.priority || 'none'] ?? 3)
+      );
+    }
+
+    return list;
+  }, [
+    nonArchived,
+    selectedDateStr,
+    statusFilter,
+    selectedCategory,
+    priorityFilter,
+    searchQuery,
+    sortMode,
+    effectiveAnchorStr,
+    realTodayStr,
+    currentTimeStr,
+    isPreview,
+  ]);
+
+  const selectedTask =
+    nonArchived.find((t) => t.id === selectedTaskId) ?? null;
+
+  // Quick-add
   const handleQuickAdd = (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmed = quickTitle.trim();
-    if (!trimmed || !onCreateTask) return;
+    const title = quickTitle.trim();
+    if (!title || !onCreateTask) return;
 
-    const nowIso = new Date().toISOString();
-    const dueDate = isPreview ? BENCHMARK_DATE_STR : getTodayDateString(currentNow);
+    const targetDate =
+      selectedDateStr || (isPreview ? BENCHMARK_DATE_STR : realTodayStr);
     const newTask: SampleTask = {
-      id: `task-${Date.now()}`,
-      title: trimmed,
-      dueDate,
+      id: `task-quick-${Date.now()}`,
+      title,
+      dueDate: targetDate,
       dueTime: getDefaultDueTime(),
       priority: 'medium',
+      category: selectedCategory !== 'all' ? selectedCategory : 'personal',
       state: 'active',
-      category: categoryFilter !== 'all' ? categoryFilter : 'personal',
-      createdAt: nowIso,
+      createdAt: new Date().toISOString(),
       checkpoints: [
         {
-          id: `cp-${Date.now()}`,
-          timestamp: nowIso,
-          note: 'Quick-added from workbench.',
+          id: `cp-init-${Date.now()}`,
+          timestamp: new Date().toISOString(),
+          note: 'Task initialized in workspace.',
         },
       ],
     };
     onCreateTask(newTask);
     setQuickTitle('');
     setSelectedTaskId(newTask.id);
+    setInspectorOpen(true);
   };
 
-  const todayStr = getTodayDateString();
-  const currentTimeStr = getCurrentTimeString();
-  const hasGlobalFilter = Boolean(searchQuery.trim()) || globalPriorityFilter !== 'all';
+  const weekDays = useMemo(() => buildWeekStrip(effectiveAnchorStr), [effectiveAnchorStr]);
+  const monthLabel = useMemo(() => {
+    const [y, m, d] = effectiveAnchorStr.split('-').map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString('en-US', {
+      month: 'short',
+      year: 'numeric',
+    });
+  }, [effectiveAnchorStr]);
 
-  const scopes: { id: StatusFilter; label: string; count: number; accent?: 'red' | 'green' | 'teal' }[] = [
-    { id: 'today', label: 'Today', count: currentDashboard.today.totalCount, accent: 'teal' },
-    { id: 'needsAttention', label: 'Attention', count: currentDashboard.needsAttention.totalCount, accent: 'red' },
-    { id: 'upcoming', label: 'Upcoming', count: currentDashboard.upcoming.totalCount },
-    { id: 'all', label: 'All Active', count: allTasks.filter((t) => t.state === 'active' && !t.isArchived).length },
-    { id: 'completed', label: 'Delivered', count: currentDashboard.recentlyCompleted.totalCount, accent: 'green' },
+  const dateEyebrow = useMemo(() => {
+    const [y, m, d] = effectiveAnchorStr.split('-').map(Number);
+    return new Date(y, m - 1, d)
+      .toLocaleDateString('en-US', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+      })
+      .toUpperCase();
+  }, [effectiveAnchorStr]);
+
+  const heroHeadline =
+    completionPct === 100 && todayTotalCount > 0
+      ? 'All clear for today.'
+      : todayDoneCount > 0
+        ? 'You’re on a roll.'
+        : 'Ready to begin.';
+
+  const sectionHeading = selectedDateStr
+    ? `Tasks for ${formatShortDate(selectedDateStr)}`
+    : statusFilter === 'today'
+      ? 'Today’s Tasks'
+      : statusFilter === 'needsAttention'
+        ? 'Needs Attention'
+        : statusFilter === 'upcoming'
+          ? 'Upcoming'
+          : statusFilter === 'completed'
+            ? 'Completed'
+            : 'All Tasks';
+
+  const statusTabs: Array<{ id: StatusFilter; label: string; count: number }> = [
+    { id: 'all', label: 'All tasks', count: counts.all },
+    { id: 'today', label: 'Today', count: counts.today },
+    { id: 'needsAttention', label: 'Overdue', count: counts.needsAttention },
+    { id: 'upcoming', label: 'Upcoming', count: counts.upcoming },
+    { id: 'completed', label: 'Completed', count: counts.completed },
   ];
 
+  const cycleSort = () => {
+    setSortMode((prev) =>
+      prev === 'default' ? 'alpha' : prev === 'alpha' ? 'priority' : 'default'
+    );
+  };
+
   return (
-    <div
-      className={`grid grid-cols-1 lg:grid-cols-12 lg:overflow-hidden ${
-        isPreview ? 'lg:h-[calc(100vh-142px)]' : 'lg:h-[calc(100vh-100px)]'
-      }`}
-    >
-      {/* LEFT PANE: Interactive Task Index */}
-      <div
-        className={`lg:col-span-5 border-b lg:border-b-0 lg:border-r border-[var(--line)] bg-[var(--canvas)] flex flex-col min-h-0 ${
-          showMobileInspector ? 'hidden lg:flex' : 'flex'
-        }`}
-      >
-        {/* Pane Header & Scope Switcher */}
-        <div className="px-4 sm:px-5 pt-4 pb-3 border-b border-[var(--line)] bg-[var(--surface)]/70 space-y-3 shrink-0">
-          <div className="flex items-center justify-between gap-2">
-            <h1 className="text-lg font-bold tracking-[-0.02em] text-[var(--ink)]">
-              {initialTab === 'tasks' ? 'All Tasks' : 'Focus Workbench'}
+    <div className="flex-1 bg-[var(--canvas)]">
+      <div className="max-w-[1280px] mx-auto px-5 sm:px-9 py-7 sm:py-9">
+        {/* Greeting Row (Momentum .greeting) */}
+        <div className="flex items-start justify-between gap-6 mb-7">
+          <div className="min-w-0">
+            <p className="text-[12px] sm:text-[13px] font-bold uppercase tracking-[1px] text-[#78836c]">
+              {dateEyebrow}
+            </p>
+            <h1 className="font-display font-extrabold text-[clamp(30px,3.5vw,42px)] leading-[1.12] tracking-[-1.8px] text-[var(--ink)] mt-1">
+              {initialTab === 'tasks' ? 'All your tasks' : 'Make today count'}
+              <span className="text-[var(--dot-olive)]">.</span>
             </h1>
-            {hasGlobalFilter && onClearGlobalFilters && (
-              <button
-                type="button"
-                onClick={onClearGlobalFilters}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent)] hover:underline cursor-pointer"
-              >
-                <Search className="w-3 h-3" /> Clear filter
-              </button>
-            )}
+            <p className="text-[14.5px] text-[var(--muted)] mt-1.5">
+              {todayActiveCount > 0
+                ? `${todayActiveCount} active ${todayActiveCount === 1 ? 'task' : 'tasks'} queued for today · ${dashboard.needsAttention.totalCount} needing attention.`
+                : 'A clean slate — plan what matters most today.'}
+            </p>
           </div>
-
-          <div
-            role="tablist"
-            aria-label="Task scope"
-            className="flex flex-wrap items-center gap-1.5"
+          <span
+            aria-hidden="true"
+            className="hidden sm:inline-block text-[46px] leading-none text-[var(--star-tint)] select-none shrink-0 mt-1"
           >
-            {scopes.map((item) => {
-              const isSelected = scope === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isSelected}
-                  onClick={() => {
-                    setScope(item.id);
-                    setSelectedTaskId(null);
-                  }}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
-                    isSelected
-                      ? 'bg-[var(--ink)] text-[var(--surface)]'
-                      : 'bg-[var(--rail)]/70 text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--rail)]'
-                  }`}
-                >
-                  <span>{item.label}</span>
-                  <span
-                    className={`tabular-nums ${
-                      isSelected
-                        ? 'text-white/80'
-                        : item.accent === 'red' && item.count > 0
-                        ? 'text-[var(--red)]'
-                        : item.accent === 'green' && item.count > 0
-                        ? 'text-[var(--green)]'
-                        : 'text-[var(--faint)]'
-                    }`}
-                  >
-                    {item.count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Wrapping Category Chips */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              aria-pressed={categoryFilter === 'all'}
-              onClick={() => setCategoryFilter('all')}
-              className={`px-2 py-0.5 rounded text-[11px] font-medium cursor-pointer transition-colors ${
-                categoryFilter === 'all'
-                  ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'
-                  : 'text-[var(--muted)] hover:text-[var(--ink)]'
-              }`}
-            >
-              All categories
-            </button>
-            {categories.map((cat) => (
-              <button
-                key={cat.id}
-                type="button"
-                aria-pressed={categoryFilter === cat.id}
-                onClick={() => setCategoryFilter(cat.id)}
-                className={`px-2 py-0.5 rounded text-[11px] font-medium cursor-pointer transition-colors ${
-                  categoryFilter === cat.id
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'
-                    : 'text-[var(--muted)] hover:text-[var(--ink)]'
-                }`}
-              >
-                {cat.name}
-              </button>
-            ))}
-          </div>
+            ✳
+          </span>
         </div>
 
-        {/* Inline Quick-Add Input */}
-        {onCreateTask && scope !== 'completed' && (
-          <form
-            onSubmit={handleQuickAdd}
-            className="px-4 py-2.5 border-b border-[var(--line)] bg-[var(--canvas)] flex items-center gap-2 shrink-0"
-          >
-            <Plus className="w-4 h-4 text-[var(--accent)] shrink-0" />
-            <input
-              type="text"
-              value={quickTitle}
-              onChange={(e) => setQuickTitle(e.target.value)}
-              placeholder="Quick add a task for today and press Enter..."
-              aria-label="Quick add task"
-              className="flex-1 min-w-0 bg-transparent text-sm text-[var(--ink)] placeholder-[var(--faint)] focus-visible:outline-none"
-            />
-            {quickTitle.trim() && (
-              <Button type="submit" variant="primary" size="sm" className="py-1 px-2.5 text-xs">
-                Add
-              </Button>
-            )}
-          </form>
-        )}
-
-        {/* Clickable Master Task List */}
-        <div className="flex-1 overflow-y-auto divide-y divide-[var(--line)] workspace-sidebar-scrollbar">
-          {scopeTasks.length > 0 ? (
-            scopeTasks.map((task) => {
-              const isSelected = activeTask?.id === task.id;
-              const isCompleted = task.state === 'completed';
-              const isOverdue =
-                task.state === 'active' &&
-                ((task.dueDate < todayStr && (!isPreview || task.dueDate < '2026-11-17')) ||
-                  (task.dueDate === todayStr && !!task.dueTime && task.dueTime < currentTimeStr));
-              const isDueToday =
-                task.state === 'active' &&
-                (task.dueDate === todayStr || (isPreview && task.dueDate === '2026-11-17')) &&
-                !isOverdue;
-
-              return (
-                <div
-                  key={task.id}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => {
-                    setSelectedTaskId(task.id);
-                    setShowMobileInspector(true);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      setSelectedTaskId(task.id);
-                      setShowMobileInspector(true);
-                    }
-                  }}
-                  aria-label={`Select task: ${task.title}`}
-                  className={`flex items-start gap-3 px-4 sm:px-5 py-3.5 transition-colors cursor-pointer ${
-                    isSelected
-                      ? 'bg-[var(--accent-soft)]/75'
-                      : 'bg-[var(--surface)]/50 hover:bg-[var(--surface)]'
-                  }`}
-                >
-                  {onToggleTask ? (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onToggleTask(task);
-                      }}
-                      onKeyDown={(e) => e.stopPropagation()}
-                      aria-label={
-                        isCompleted
-                          ? `Mark "${task.title}" as active`
-                          : `Mark "${task.title}" as completed`
-                      }
-                      aria-pressed={isCompleted}
-                      className="mt-0.5 shrink-0 w-5 h-5 rounded-full flex items-center justify-center cursor-pointer hover:bg-[var(--rail)]"
-                    >
-                      {isCompleted ? (
-                        <CheckCircle2 className="w-4.5 h-4.5 text-[var(--green)]" />
-                      ) : isOverdue ? (
-                        <span className="w-4 h-4 rounded-full border-2 border-[var(--red)]/70" />
-                      ) : (
-                        <span className="w-4 h-4 rounded-full border-2 border-[var(--line-strong)] hover:border-[var(--accent)]" />
-                      )}
-                    </button>
-                  ) : (
-                    <span className="mt-0.5 shrink-0 w-5 h-5 flex items-center justify-center">
-                      {isCompleted ? (
-                        <CheckCircle2 className="w-4 h-4 text-[var(--green)]" />
-                      ) : (
-                        <span className="w-3.5 h-3.5 rounded-full border-2 border-[var(--line-strong)]" />
-                      )}
-                    </span>
-                  )}
-
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-start justify-between gap-2">
-                      <span
-                        className={`text-sm font-semibold leading-snug ${
-                          isCompleted
-                            ? 'line-through text-[var(--faint)]'
-                            : isSelected
-                            ? 'text-[var(--accent)]'
-                            : 'text-[var(--ink)]'
-                        }`}
-                      >
-                        {task.title}
+        {/* 2-Column Momentum Grid: Primary Column + 290px Right Rail */}
+        <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_290px] gap-6 items-start">
+          {/* LEFT PRIMARY COLUMN */}
+          <div className="min-w-0 space-y-7">
+            {/* Hero Daily Progress Card (Dashboard mode) */}
+            {initialTab !== 'tasks' && !selectedDateStr && (
+              <section
+                aria-label="Daily progress summary"
+                className="relative overflow-hidden rounded-[19px] bg-[var(--hero)] px-7 py-6 sm:px-8 sm:py-7 flex flex-col sm:flex-row sm:items-center justify-between gap-6"
+              >
+                <div className="space-y-3 max-w-md relative z-10">
+                  <div className="inline-flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-[1.5px] text-[var(--hero-body)]">
+                    <span className="w-2 h-2 rounded-full bg-[var(--dot-olive)]" aria-hidden="true" />
+                    Daily Progress
+                  </div>
+                  <div>
+                    <h2 className="font-display font-bold text-[26px] sm:text-[28px] leading-[1.12] tracking-[-1px] text-[var(--hero-ink)]">
+                      {heroHeadline}
+                    </h2>
+                    <p className="text-[14px] text-[var(--hero-body)] mt-1.5">
+                      Steady focus beats rushing. Log checkpoints as you move.
+                    </p>
+                  </div>
+                  <div className="pt-1 space-y-1.5">
+                    <div className="flex items-center justify-between text-[12px] font-semibold text-[var(--hero-ink)] tabular-nums">
+                      <span>
+                        {todayDoneCount} of {todayTotalCount} tasks complete
                       </span>
-                      {task.priority === 'high' && (
-                        <Badge variant="danger" size="sm" className="text-[10px] px-1.5 py-0 shrink-0">
-                          High
-                        </Badge>
-                      )}
+                      <span>{completionPct}%</span>
                     </div>
-
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1 text-xs tabular-nums">
-                      <span className="capitalize text-[var(--faint)] font-medium">{task.category}</span>
-                      <span className="text-[var(--line-strong)]" aria-hidden="true">·</span>
-                      {isOverdue ? (
-                        <span className="text-[var(--red)] font-medium inline-flex items-center gap-1">
-                          <AlertCircle className="w-3 h-3" /> {formatShortDate(task.dueDate)}
-                        </span>
-                      ) : isDueToday ? (
-                        <span className="text-[var(--accent)] font-medium inline-flex items-center gap-1">
-                          <Clock className="w-3 h-3" /> Today{task.dueTime ? ` ${task.dueTime}` : ''}
-                        </span>
-                      ) : (
-                        <span className="text-[var(--muted)]">{formatShortDate(task.dueDate)}</span>
-                      )}
-                      {task.checkpoints && task.checkpoints.length > 0 && (
-                        <>
-                          <span className="text-[var(--line-strong)]" aria-hidden="true">·</span>
-                          <span className="inline-flex items-center gap-1 text-[var(--faint)]">
-                            <MessageSquare className="w-3 h-3" /> {task.checkpoints.length}
-                          </span>
-                        </>
-                      )}
+                    <div className="w-full h-2 rounded-[8px] bg-[var(--ring-track)] overflow-hidden">
+                      <div
+                        className="h-full rounded-[8px] bg-[var(--accent)] transition-[width] duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)]"
+                        style={{ width: `${completionPct}%` }}
+                      />
                     </div>
                   </div>
                 </div>
-              );
-            })
-          ) : (
-            <div className="p-10 text-center space-y-2.5">
-              <div className="w-10 h-10 rounded-lg bg-[var(--rail)] text-[var(--faint)] flex items-center justify-center mx-auto">
-                <Inbox className="w-5 h-5" />
+
+                {/* Conic-Gradient Progress Ring with Orbit Rings */}
+                <div className="relative flex items-center justify-center shrink-0 self-center sm:self-auto w-[170px] h-[170px]">
+                  <span
+                    className="w-[166px] h-[166px] rounded-full border border-[var(--ring-orbit)] absolute pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <span
+                    className="w-[196px] h-[196px] rounded-full border border-[var(--ring-orbit)]/55 absolute pointer-events-none hidden sm:block"
+                    aria-hidden="true"
+                  />
+                  <span
+                    className="text-[var(--dot-olive)] text-sm absolute top-1 right-4 pointer-events-none"
+                    aria-hidden="true"
+                  >
+                    ✦
+                  </span>
+                  <span
+                    className="text-[var(--accent)] text-xs absolute bottom-2 left-3 pointer-events-none"
+                    aria-hidden="true"
+                  >
+                    ✧
+                  </span>
+                  <div
+                    className="w-[128px] h-[128px] rounded-full flex items-center justify-center shadow-[0_8px_18px_rgba(86,127,35,0.125)]"
+                    style={{
+                      background: `conic-gradient(var(--ring-fill) ${completionPct}%, var(--ring-track) 0)`,
+                    }}
+                  >
+                    <div className="w-[104px] h-[104px] rounded-full bg-[var(--ring-center)] flex flex-col items-center justify-center">
+                      <strong className="font-display font-bold text-[30px] leading-none tracking-[-1.2px] text-[var(--hero-ink)] tabular-nums">
+                        {completionPct}%
+                      </strong>
+                      <small className="text-[11px] font-semibold text-[var(--hero-body)] mt-1">
+                        done today
+                      </small>
+                    </div>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {/* Tasks Section */}
+            <section className="space-y-4">
+              {/* Section Heading + Sort */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <h2 className="font-display font-bold text-[22px] tracking-[-0.6px] text-[var(--ink)]">
+                    {sectionHeading}
+                  </h2>
+                  <span className="text-[12px] font-bold tabular-nums px-2 py-0.5 rounded-[7px] bg-[#e8ebdf] text-[var(--muted)]">
+                    {filteredTasks.length}
+                  </span>
+                  {selectedDateStr && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedDateStr(null)}
+                      className="text-xs font-semibold text-[var(--accent)] hover:underline cursor-pointer"
+                    >
+                      Clear date
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {(searchQuery || priorityFilter !== 'all') && onClearGlobalFilters && (
+                    <button
+                      type="button"
+                      onClick={onClearGlobalFilters}
+                      className="px-2.5 py-1.5 rounded-[9px] text-xs font-semibold bg-[var(--accent-soft)] text-[var(--accent-ink)] hover:brightness-95 cursor-pointer"
+                    >
+                      Clear filters
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={cycleSort}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[9px] text-[13px] font-semibold bg-[var(--surface)] border border-[var(--line)] text-[#5e6856] hover:border-[var(--line-strong)] hover:text-[var(--ink)] cursor-pointer"
+                  >
+                    <ArrowUpDown className="w-3.5 h-3.5" />
+                    <span>
+                      {sortMode === 'default'
+                        ? 'Sort'
+                        : sortMode === 'alpha'
+                          ? 'A–Z'
+                          : 'Priority'}
+                    </span>
+                  </button>
+                </div>
               </div>
-              <p className="text-sm font-semibold text-[var(--ink)]">Nothing in this list</p>
-              <p className="text-xs text-[var(--muted)]">
-                Try switching scope or clearing filters to view other responsibilities.
-              </p>
-              {onNewTaskClick && (
-                <div className="pt-1">
-                  <Button variant="secondary" size="sm" onClick={onNewTaskClick}>
-                    <Plus className="w-3.5 h-3.5" /> Create Task
-                  </Button>
+
+              {/* Filter Tabs + Category Dots */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div
+                  role="tablist"
+                  aria-label="Filter tasks by status"
+                  className="inline-flex flex-wrap items-center gap-1 p-1 rounded-[12px] bg-[#eef0e6]"
+                >
+                  {statusTabs.map((tab) => {
+                    const active = !selectedDateStr && statusFilter === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => {
+                          setSelectedDateStr(null);
+                          setStatusFilter(tab.id);
+                        }}
+                        className={`px-3 py-1.5 rounded-[9px] text-[13px] font-semibold transition-all cursor-pointer ${
+                          active
+                            ? 'bg-[var(--surface)] text-[#34452a] border border-[#e1e5d8] shadow-[0_2px_3px_rgba(0,0,0,0.02)]'
+                            : 'text-[#747c6c] hover:text-[var(--ink)] hover:bg-[#edefe6] border border-transparent'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Wrapping Category Chips */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    aria-pressed={selectedCategory === 'all'}
+                    onClick={() => setSelectedCategory('all')}
+                    className={`px-2.5 py-1 rounded-[7px] text-xs font-semibold transition-colors cursor-pointer ${
+                      selectedCategory === 'all'
+                        ? 'bg-[var(--accent-soft)] text-[var(--accent-ink)]'
+                        : 'text-[var(--muted)] hover:bg-[#edefe6]'
+                    }`}
+                  >
+                    All lists
+                  </button>
+                  {categories.map((cat) => {
+                    const active =
+                      selectedCategory.toLowerCase() === cat.name.toLowerCase();
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() =>
+                          setSelectedCategory(active ? 'all' : cat.name)
+                        }
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[7px] text-xs font-semibold capitalize transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[var(--surface)] text-[var(--ink)] border border-[var(--line-strong)]'
+                            : 'text-[var(--muted)] hover:bg-[#edefe6] border border-transparent'
+                        }`}
+                      >
+                        <span
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: getCategoryDotColor(cat.name) }}
+                          aria-hidden="true"
+                        />
+                        {cat.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Momentum Task Rows */}
+              {filteredTasks.length === 0 ? (
+                <div className="py-12 px-6 text-center rounded-[13px] border border-dashed border-[#d8ded0] bg-[var(--surface)]/60 space-y-2">
+                  <Inbox className="w-8 h-8 mx-auto text-[var(--faint)]" />
+                  <p className="text-sm font-semibold text-[var(--ink)]">
+                    No tasks here yet.
+                  </p>
+                  <p className="text-xs text-[var(--muted)]">
+                    Add a quick task below or switch filters to see more.
+                  </p>
+                  {onNewTaskClick && (
+                    <button
+                      type="button"
+                      onClick={onNewTaskClick}
+                      className="text-xs font-bold text-[var(--accent)] hover:underline cursor-pointer"
+                    >
+                      + Create a task
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-[9px]">
+                  {filteredTasks.map((task) => {
+                    const isCompleted = task.state === 'completed';
+                    const overdue = isOverdue(task);
+                    const isSelected = inspectorOpen && selectedTask?.id === task.id;
+                    return (
+                      <div
+                        key={task.id}
+                        role="button"
+                        tabIndex={0}
+                        aria-label={`Select task: ${task.title}`}
+                        onClick={() => {
+                          setSelectedTaskId(task.id);
+                          setInspectorOpen(true);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setSelectedTaskId(task.id);
+                            setInspectorOpen(true);
+                          }
+                        }}
+                        className={`group flex items-center gap-3.5 min-h-[72px] px-4 py-3 rounded-[13px] bg-[var(--surface)] border transition-all duration-150 cursor-pointer hover:shadow-[0_4px_14px_rgba(43,64,30,0.03)] ${
+                          isSelected
+                            ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]/25'
+                            : 'border-[#e9ebe2] hover:border-[var(--ring-orbit)]'
+                        }`}
+                      >
+                        {/* Rounded-Square Checkbox (Momentum .check) */}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onToggleTask?.(task);
+                          }}
+                          onKeyDown={(e) => e.stopPropagation()}
+                          aria-label={
+                            isCompleted
+                              ? `Mark "${task.title}" as active`
+                              : `Mark "${task.title}" as completed`
+                          }
+                          aria-pressed={isCompleted}
+                          className={`w-[25px] h-[25px] rounded-[8px] shrink-0 flex items-center justify-center transition-all cursor-pointer ${
+                            isCompleted
+                              ? 'bg-[var(--done-fill)] text-[var(--lime-ink)] animate-momentum-pop'
+                              : 'border-[1.7px] border-[#c8d0bf] hover:border-[var(--ring-fill)] hover:bg-[var(--ring-center)]'
+                          }`}
+                        >
+                          {isCompleted && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                        </button>
+
+                        {/* Task Title + Meta */}
+                        <div className="min-w-0 flex-1">
+                          <div
+                            className={`text-[15px] font-bold leading-snug truncate ${
+                              isCompleted
+                                ? 'line-through text-[#8c9387]'
+                                : 'text-[var(--ink)]'
+                            }`}
+                          >
+                            {task.title}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-[var(--faint)] mt-1 tabular-nums">
+                            <span className="inline-flex items-center gap-1.5 capitalize">
+                              <span
+                                className="w-[7px] h-[7px] rounded-full shrink-0"
+                                style={{ backgroundColor: getCategoryDotColor(task.category) }}
+                                aria-hidden="true"
+                              />
+                              {task.category}
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span className={overdue ? 'text-[var(--red)] font-semibold' : ''}>
+                              {formatShortDate(task.dueDate)}
+                              {task.dueTime ? ` · ${task.dueTime}` : ''}
+                            </span>
+                            {task.checkpoints && task.checkpoints.length > 0 && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="inline-flex items-center gap-1">
+                                  <MessageSquare className="w-3 h-3" />
+                                  {task.checkpoints.length}
+                                </span>
+                              </>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Priority Pill (Momentum High/Low) */}
+                        <div className="flex items-center gap-2 shrink-0">
+                          {task.priority === 'high' && !isCompleted && (
+                            <span className="text-[11px] font-bold px-2 py-0.5 rounded-[6px] bg-[var(--amber-soft)] text-[var(--amber)]">
+                              High
+                            </span>
+                          )}
+                          {task.priority === 'low' && !isCompleted && (
+                            <span className="text-[11px] font-bold px-2 py-0.5 rounded-[6px] bg-[var(--green-soft)] text-[var(--green)]">
+                              Low
+                            </span>
+                          )}
+                          <span
+                            className="text-[#a4aa9e] group-hover:text-[var(--ink)] px-1 text-base leading-none"
+                            aria-hidden="true"
+                          >
+                            ···
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
+
+              {/* Dashed Inline Quick-Add Row (Momentum .quick-add) */}
+              {onCreateTask && statusFilter !== 'completed' && (
+                <form
+                  onSubmit={handleQuickAdd}
+                  className="flex items-center gap-2.5 px-4 py-2.5 rounded-[12px] border-[1.5px] border-dashed border-[#d3dacb] focus-within:border-[#9cb67c] bg-transparent transition-colors mt-3"
+                >
+                  <Plus className="w-4 h-4 text-[var(--faint)] shrink-0" />
+                  <input
+                    type="text"
+                    value={quickTitle}
+                    onChange={(e) => setQuickTitle(e.target.value)}
+                    placeholder="Add a quick task for today..."
+                    aria-label="Quick add task"
+                    className="flex-1 min-w-0 bg-transparent text-[14px] text-[var(--ink)] placeholder-[var(--faint)] focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!quickTitle.trim()}
+                    className="px-3 py-1 rounded-[8px] text-[13px] font-bold bg-[var(--lime)] text-[var(--lime-ink)] hover:bg-[var(--lime-hover)] disabled:opacity-40 cursor-pointer transition-colors"
+                  >
+                    Add
+                  </button>
+                </form>
+              )}
+            </section>
+          </div>
+
+          {/* RIGHT RAIL (290px Momentum Panels) */}
+          <aside className="space-y-[18px] w-full xl:sticky xl:top-[96px]">
+            {/* 1. This Week Mini Calendar */}
+            <div className="rounded-[19px] bg-[var(--surface)] border border-[var(--line)] p-5 space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="font-display font-bold text-[16px] tracking-[-0.25px] text-[var(--ink)]">
+                  This week
+                </h3>
+                <span className="text-[12px] font-medium text-[var(--muted)]">
+                  {monthLabel}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-7 gap-1 text-center">
+                {weekDays.map((wd) => {
+                  const isToday = wd.dateStr === effectiveAnchorStr;
+                  const isActive =
+                    selectedDateStr === wd.dateStr ||
+                    (!selectedDateStr && isToday);
+                  const hasTasks = nonArchived.some(
+                    (t) => t.state === 'active' && t.dueDate === wd.dateStr
+                  );
+                  return (
+                    <button
+                      key={wd.dateStr}
+                      type="button"
+                      onClick={() =>
+                        setSelectedDateStr((prev) =>
+                          prev === wd.dateStr ? null : wd.dateStr
+                        )
+                      }
+                      className={`flex flex-col items-center py-2 rounded-[9px] transition-colors cursor-pointer ${
+                        isActive
+                          ? 'bg-[var(--lime)] text-[var(--lime-ink)]'
+                          : isToday
+                            ? 'text-[var(--ink)] shadow-[inset_0_0_0_1px_var(--cal-ring)] hover:bg-[var(--cal-hover)]'
+                            : 'text-[#858b7c] hover:bg-[var(--cal-hover)]'
+                      }`}
+                    >
+                      <span className="text-[11px] font-semibold">{wd.dayLabel}</span>
+                      <strong
+                        className={`text-[13px] tabular-nums mt-0.5 ${
+                          isActive ? 'text-[var(--lime-ink)]' : 'text-[#4f5849]'
+                        }`}
+                      >
+                        {wd.dayNum}
+                      </strong>
+                      <span
+                        className={`w-1 h-1 rounded-full mt-1 ${
+                          hasTasks
+                            ? isActive
+                              ? 'bg-[var(--lime-ink)]'
+                              : 'bg-[var(--dot-olive)]'
+                            : 'bg-transparent'
+                        }`}
+                        aria-hidden="true"
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="pt-3 border-t border-[var(--line)] flex items-center justify-between text-[11px]">
+                <span className="text-[var(--muted)] tabular-nums">
+                  {counts.today} active today
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedDateStr(null);
+                    setStatusFilter('today');
+                  }}
+                  className="font-bold text-[var(--accent)] hover:underline cursor-pointer"
+                >
+                  Today
+                </button>
+              </div>
             </div>
-          )}
+
+            {/* 2. Your Momentum Panel */}
+            <div className="rounded-[19px] bg-[var(--surface)] border border-[var(--line)] p-5 space-y-4">
+              <div>
+                <h3 className="font-display font-bold text-[16px] tracking-[-0.25px] text-[var(--ink)]">
+                  Your momentum
+                </h3>
+                <p className="text-[12px] text-[var(--muted)] mt-0.5">
+                  Completed across your workspace
+                </p>
+              </div>
+
+              <div className="flex items-baseline gap-2">
+                <strong className="font-display font-extrabold text-[44px] leading-none tracking-[-2px] text-[var(--accent-ink)] tabular-nums">
+                  {totalCompleted}
+                </strong>
+                <span className="text-xs font-semibold text-[var(--muted)]">
+                  tasks finished
+                </span>
+              </div>
+
+              <div className="pt-3.5 border-t border-[var(--line)] space-y-2.5">
+                <div className="flex items-center gap-3">
+                  <span className="w-[35px] h-[35px] rounded-[10px] bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center shrink-0">
+                    <Check className="w-4 h-4 stroke-[2.5]" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[13px] font-bold text-[var(--ink)] tabular-nums">
+                        {todayDoneCount} / {dailyGoalTarget}
+                      </span>
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-[5px] bg-[var(--accent-soft)] text-[var(--accent)]">
+                        {dailyGoalPct >= 100 ? 'Goal met' : 'In progress'}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[var(--muted)]">Daily goal</p>
+                  </div>
+                </div>
+                <div className="w-full h-1.5 rounded-[8px] bg-[#edf0e6] overflow-hidden">
+                  <div
+                    className="h-full rounded-[8px] bg-[var(--goal-fill)] transition-[width] duration-500"
+                    style={{ width: `${dailyGoalPct}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* 3. Soft Lavender Focus Tip Card (Momentum .focus) */}
+            <div className="rounded-[19px] bg-[var(--lavender)] border border-[var(--lavender-line)] p-5 flex items-start gap-3">
+              <span className="w-8 h-8 rounded-[9px] bg-[var(--lavender-icon)] text-[#7364a5] flex items-center justify-center shrink-0">
+                <Sparkles className="w-4 h-4" />
+              </span>
+              <div className="min-w-0">
+                <h3 className="font-display font-bold text-[15px] text-[var(--lavender-ink)] leading-snug">
+                  One thing at a time.
+                </h3>
+                <p className="text-[12px] text-[var(--lavender-body)] leading-relaxed mt-1">
+                  Pick your top priority, leave a short checkpoint note, and protect your calm focus.
+                </p>
+              </div>
+            </div>
+          </aside>
         </div>
       </div>
 
-      {/* RIGHT PANE: Always-Live Task & Checkpoint Inspector */}
-      <div
-        className={`lg:col-span-7 bg-[var(--surface)] min-h-[420px] lg:min-h-0 flex flex-col overflow-hidden ${
-          showMobileInspector ? 'flex' : 'hidden lg:flex'
-        }`}
-      >
-        <TaskInspectorPane
-          task={activeTask}
-          categories={categories}
-          isPreview={isPreview}
-          onBack={() => setShowMobileInspector(false)}
-          onToggleTask={onToggleTask}
-          onAddCheckpoint={onAddCheckpoint}
-          onUpdateTask={onUpdateTask}
-          onDeleteTask={onDeleteTask}
-        />
-      </div>
+      {/* Right Slide-Over Task Inspector Drawer (keeps main canvas clean & Momentum-pure!) */}
+      {inspectorOpen && selectedTask && (
+        <div
+          className="fixed inset-0 z-40 flex justify-end"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Inspect task: ${selectedTask.title}`}
+        >
+          <div
+            className="fixed inset-0 bg-[#25301d]/35 backdrop-blur-[2px]"
+            onClick={() => setInspectorOpen(false)}
+            aria-hidden="true"
+          />
+          <div className="relative z-10 w-full max-w-[460px] h-full bg-[var(--surface)] border-l border-[var(--line)] shadow-[0_20px_80px_rgba(0,0,0,0.18)] flex flex-col">
+            <div className="flex items-center justify-between px-5 py-2.5 border-b border-[var(--line)] bg-[var(--canvas)]/60">
+              <span className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
+                Task Details
+              </span>
+              <button
+                type="button"
+                onClick={() => setInspectorOpen(false)}
+                aria-label="Close inspector"
+                className="p-1.5 rounded-[8px] text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface)] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex-1 min-h-0 overflow-hidden">
+              <TaskInspectorPane
+                task={selectedTask}
+                categories={categories}
+                isPreview={isPreview}
+                onToggleTask={onToggleTask}
+                onAddCheckpoint={onAddCheckpoint}
+                onUpdateTask={onUpdateTask}
+                onDeleteTask={
+                  onDeleteTask
+                    ? async (t) => {
+                        await onDeleteTask(t);
+                        setInspectorOpen(false);
+                        setSelectedTaskId(null);
+                      }
+                    : undefined
+                }
+                onBack={() => setInspectorOpen(false)}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

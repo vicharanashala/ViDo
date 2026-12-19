@@ -201,40 +201,64 @@ export const LandingPreview: React.FC = () => {
               {selected.description}
             </p>
 
-            <div className="pt-3 border-t border-[var(--line)] space-y-2">
+            <div className="pt-3 border-t border-[var(--line)] space-y-2.5">
               <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--faint)] flex items-center gap-1">
                 <History className="w-3 h-3 text-[var(--accent)]" /> Checkpoint Log
               </p>
-              <ol className="space-y-2 relative before:absolute before:left-[5px] before:top-1.5 before:bottom-1.5 before:w-px before:bg-[var(--line)]">
-                {selected.checkpoints.map((cp, idx) => (
-                  <li key={idx} className="pl-4 relative">
-                    <span
-                      className="w-2.5 h-2.5 rounded-full bg-[var(--accent-soft)] border-2 border-[var(--accent)] absolute left-0 top-1"
-                      aria-hidden="true"
-                    />
-                    <span className="text-[10px] text-[var(--faint)] tabular-nums block">
-                      {cp.time}
-                    </span>
-                    <span className="text-xs text-[var(--ink)]">{cp.note}</span>
-                  </li>
-                ))}
+              <form onSubmit={handleAddNote} className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={noteInput}
+                  onChange={(e) => setNoteInput(e.target.value)}
+                  placeholder="Add a checkpoint note..."
+                  aria-label="Try adding a checkpoint note"
+                  className="flex-1 min-w-0 px-2.5 py-1.5 text-xs bg-[var(--canvas)] border border-[var(--line)] rounded-lg text-[var(--ink)] placeholder-[var(--faint)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+                />
+                <Button type="submit" variant="primary" size="sm" disabled={!noteInput.trim()}>
+                  <Plus className="w-3 h-3" /> Log
+                </Button>
+              </form>
+              <ol className="space-y-2 pt-2.5">
+                {(() => {
+                  const ordered = [...selected.checkpoints].reverse();
+                  return ordered.map((cp, idx) => {
+                    const isFirst = idx === 0;
+                    const isLast = idx === ordered.length - 1;
+                    return (
+                      <li key={idx} className="pl-4 relative">
+                        {isFirst && (
+                          <span
+                            className="w-px bg-gradient-to-t from-[var(--line-strong)] to-transparent absolute left-[4.5px] -top-2.5 h-3"
+                            aria-hidden="true"
+                          />
+                        )}
+                        {!isLast && (
+                          <span
+                            className="w-px bg-[var(--line)] absolute left-[4.5px] top-[14px] -bottom-3"
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span
+                          className={`w-2.5 h-2.5 rounded-full absolute left-0 top-1 ${
+                            isFirst
+                              ? 'bg-[var(--accent)] ring-2 ring-[var(--accent-soft)]'
+                              : isLast
+                                ? 'bg-[var(--line-strong)]'
+                                : 'bg-[var(--surface)] border-2 border-[var(--line-strong)]'
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <span className="text-[10px] text-[var(--faint)] tabular-nums block">
+                          {cp.time}
+                        </span>
+                        <span className="text-xs text-[var(--ink)]">{cp.note}</span>
+                      </li>
+                    );
+                  });
+                })()}
               </ol>
             </div>
           </div>
-
-          <form onSubmit={handleAddNote} className="flex items-center gap-2 pt-3 border-t border-[var(--line)]">
-            <input
-              type="text"
-              value={noteInput}
-              onChange={(e) => setNoteInput(e.target.value)}
-              placeholder="Add a checkpoint note..."
-              aria-label="Try adding a checkpoint note"
-              className="flex-1 min-w-0 px-2.5 py-1.5 text-xs bg-[var(--canvas)] border border-[var(--line)] rounded-lg text-[var(--ink)] placeholder-[var(--faint)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
-            />
-            <Button type="submit" variant="primary" size="sm" disabled={!noteInput.trim()}>
-              <Plus className="w-3 h-3" /> Log
-            </Button>
-          </form>
         </div>
       </div>
     </section>

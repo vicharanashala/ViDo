@@ -8,7 +8,8 @@ import {
   Navigate,
   useParams,
 } from 'react-router-dom';
-import { AlertCircle, ArrowLeft } from 'lucide-react';
+import { AlertCircle, ArrowLeft, CheckCircle2 } from 'lucide-react';
+import { Button, useFocusTrap } from '../../components/ui';
 import {
   BENCHMARK_DATE_STR,
   BENCHMARK_DATE_TIME,
@@ -19,6 +20,7 @@ import { getFilteredTasks, buildHomeDashboard } from '../../data/taskFilters';
 import { getTodayDateString } from '../../utils/dateUtils';
 import { todayISO } from '../../data/calendar';
 
+import { WorkspaceSidebar } from './WorkspaceSidebar';
 import { WorkspaceTopBar, type GlobalPriorityFilter } from './WorkspaceTopBar';
 import { HomeView } from './views/HomeView';
 import { ListView } from './views/ListView';
@@ -63,15 +65,103 @@ export interface WorkspaceLayoutProps {
 interface WorkspaceToast {
   message: string;
   tone: 'success' | 'error';
+  action?: {
+    label: string;
+    ariaLabel: string;
+    onClick: () => void;
+  };
 }
+
+const CompleteTaskConfirmDialog: React.FC<{
+  task: SampleTask | null;
+  onCancel: () => void;
+  onConfirm: (task: SampleTask) => void;
+}> = ({ task, onCancel, onConfirm }) => {
+  const panelRef = useFocusTrap<HTMLDivElement>({
+    isOpen: Boolean(task),
+    onEscape: onCancel,
+  });
+
+  if (!task) return null;
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="confirm-complete-title"
+      aria-describedby="confirm-complete-desc"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onCancel();
+      }}
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 backdrop-blur-[2px] p-4"
+    >
+      <div
+        ref={panelRef}
+        className="w-full max-w-md rounded-2xl bg-[var(--surface)] border border-[var(--line-strong)] shadow-2xl p-6 space-y-4"
+      >
+        <div className="flex items-start gap-3">
+          <div className="w-9 h-9 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center shrink-0">
+            <CheckCircle2 className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <h2
+              id="confirm-complete-title"
+              className="font-display font-bold text-base text-[var(--ink)]"
+            >
+              Mark task as complete?
+            </h2>
+            <p
+              id="confirm-complete-desc"
+              className="mt-1 text-sm text-[var(--muted)] leading-relaxed"
+            >
+              “{task.title}” will be moved to Completed. You can still undo or reopen it anytime.
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center justify-end gap-2 pt-2">
+          <Button type="button" variant="secondary" size="sm" onClick={onCancel}>
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            variant="primary"
+            size="sm"
+            onClick={() => onConfirm(task)}
+          >
+            Confirm Complete
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+};
 
 const TeamSpaceRouteWrapper: React.FC<{
   currentUser: { id: string; name: string; email: string };
   basePath: string;
-}> = ({ currentUser, basePath }) => {
+  teams: Team[];
+  onSwitchTeam: (teamId: string) => void;
+  onTeamDeleted?: (teamId: string, teamName: string) => void;
+  onNotify?: (
+    message: string,
+    tone?: 'success' | 'error',
+    duration?: number,
+    action?: WorkspaceToast['action']
+  ) => void;
+}> = ({ currentUser, basePath, teams, onSwitchTeam, onTeamDeleted, onNotify }) => {
   const { teamId } = useParams<{ teamId: string }>();
   if (!teamId) return null;
-  return <TeamSpaceView teamId={teamId} currentUser={currentUser} basePath={basePath} />;
+  return (
+    <TeamSpaceView
+      teamId={teamId}
+      currentUser={currentUser}
+      basePath={basePath}
+      teams={teams}
+      onSwitchTeam={onSwitchTeam}
+      onTeamDeleted={onTeamDeleted}
+      onNotify={onNotify}
+    />
+  );
 };
 
 export const isKnownWorkspacePath = (pathname: string, basePath: string): boolean => {
@@ -197,9 +287,11 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
   }, [authUser?.uid, isPreview]);
 
   const [selectedTask, setSelectedTask] = useState<SampleTask | null>(null);
+  const [taskToConfirmComplete, setTaskToConfirmComplete] = useState<SampleTask | null>(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [priorityFilter, setPriorityFilter] = useState<GlobalPriorityFilter>('all');
   const [toastMessage, setToastMessage] = useState<WorkspaceToast | null>(null);
@@ -215,9 +307,10 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
   const showToast = (
     message: string,
     tone: WorkspaceToast['tone'] = 'success',
-    duration = 3500
+    duration = 3500,
+    action?: WorkspaceToast['action']
   ) => {
-    setToastMessage({ message, tone });
+    setToastMessage({ message, tone, action });
     if (toastTimeoutRef.current !== null) {
       window.clearTimeout(toastTimeoutRef.current);
     }
@@ -389,11 +482,14 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
     showToast(`Task "${newTask.title}" added to your workspace.`);
   };
 
-  const handleToggleTask = (taskToToggle: SampleTask) => {
+  const commitToggleTask = (taskToToggle: SampleTask) => {
     const isNowCompleted = taskToToggle.state !== 'completed';
+    const previousState = taskToToggle.state;
+    const previousCompletedAt = taskToToggle.completedAt;
+    const previousCheckpoints = taskToToggle.checkpoints || [];
     const nowIso = new Date().toISOString();
     const nextCheckpoints = [
-      ...(taskToToggle.checkpoints || []),
+      ...previousCheckpoints,
       {
         id: `cp-${Date.now()}`,
         timestamp: nowIso,
@@ -417,6 +513,41 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
       setSelectedTask((current) => (current?.id === task.id ? task : current));
     };
 
+    const buildUndoAction = (uid?: string): WorkspaceToast['action'] | undefined => {
+      if (!isNowCompleted) return undefined;
+      return {
+        label: 'Undo',
+        ariaLabel: `Undo completion of ${taskToToggle.title}`,
+        onClick: () => {
+          const revertUpdates: Partial<SampleTask> = {
+            state: previousState,
+            completedAt: previousCompletedAt,
+            checkpoints: previousCheckpoints,
+          };
+          if (isPreview) {
+            applyUpdatedTask({ ...taskToToggle, ...revertUpdates });
+            showToast(`Marked "${taskToToggle.title}" active again.`, 'success', 3000);
+            return;
+          }
+          if (!uid) {
+            showToast('Sign in again before undoing this completion.', 'error');
+            return;
+          }
+          void updateUserTask(taskToToggle.id, revertUpdates, uid)
+            .then((revertedTask) => {
+              applyUpdatedTask(revertedTask);
+              showToast(`Marked "${taskToToggle.title}" active again.`, 'success', 3000);
+            })
+            .catch((error: unknown) => {
+              showToast(
+                error instanceof Error ? error.message : 'Unable to undo completion.',
+                'error'
+              );
+            });
+        },
+      };
+    };
+
     if (isPreview) {
       applyUpdatedTask(updatedTask);
       showToast(
@@ -424,7 +555,8 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
           ? `Task "${taskToToggle.title}" marked as completed!`
           : `Task "${taskToToggle.title}" reopened.`,
         'success',
-        3000
+        isNowCompleted ? 6000 : 3000,
+        buildUndoAction()
       );
       return;
     }
@@ -434,7 +566,8 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
       return;
     }
 
-    void updateUserTask(taskToToggle.id, updates, authUser.uid)
+    const activeUid = authUser.uid;
+    void updateUserTask(taskToToggle.id, updates, activeUid)
       .then((savedTask) => {
         applyUpdatedTask(savedTask);
         showToast(
@@ -442,7 +575,8 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
             ? `Task "${taskToToggle.title}" marked as completed!`
             : `Task "${taskToToggle.title}" reopened.`,
           'success',
-          3000
+          isNowCompleted ? 6000 : 3000,
+          buildUndoAction(activeUid)
         );
       })
       .catch((error: unknown) => {
@@ -451,6 +585,14 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
           'error'
         );
       });
+  };
+
+  const handleToggleTask = (taskToToggle: SampleTask) => {
+    if (taskToToggle.state !== 'completed') {
+      setTaskToConfirmComplete(taskToToggle);
+      return;
+    }
+    commitToggleTask(taskToToggle);
   };
 
   const handleUpdateTask = async (
@@ -606,23 +748,23 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
       {isPreview && (
         <aside
           aria-label="Demo environment announcement"
-          className="sticky top-0 z-50 h-[42px] bg-[var(--dark)] text-[#f3f1ec] px-4 sm:px-6 flex items-center justify-between gap-4 border-b border-white/10"
+          className="sticky top-0 z-50 h-[42px] bg-[var(--dark)] text-[#f7f8f2] px-4 sm:px-6 flex items-center justify-between gap-4 border-b border-white/10"
         >
           <div className="flex items-center gap-3 min-w-0">
             <Link
               to="/"
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-[var(--accent)] hover:brightness-110 text-white font-semibold text-xs transition-all shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[8px] bg-[var(--lime)] hover:bg-[var(--lime-hover)] text-[var(--lime-ink)] font-bold text-xs transition-all shrink-0 cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Back to Landing Page</span>
             </Link>
 
-            <p className="text-xs text-[#d8d3c7] truncate hidden sm:block">
+            <p className="text-xs text-[#d6e0ca] truncate hidden sm:block">
               <span className="font-semibold text-white">Demo Preview</span> — Exploring ViDo with sample data.
             </p>
           </div>
 
-          <span className="text-[11px] font-mono text-[#beb7a8] hidden md:block shrink-0">
+          <span className="text-[11px] font-mono text-[#a9ba96] hidden md:block shrink-0">
             Sample workspace
           </span>
         </aside>
@@ -638,41 +780,64 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
         </div>
       )}
 
-      {/* Full-Width Top-Nav Workbench Shell (no left sidebar) */}
-      <div className="flex flex-col flex-1 min-h-0">
-        <WorkspaceTopBar
+      {/* Momentum Sidebar + Ivory Topbar Shell */}
+      <div className="flex flex-1 min-h-0">
+        <WorkspaceSidebar
           isPreview={isPreview}
           basePath={basePath}
-          isSettings={showSettingsModal}
           user={user}
-          authMode={authMode}
-          searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
-          priorityFilter={priorityFilter}
-          onPriorityFilterChange={setPriorityFilter}
-          onNewTaskClick={() => setIsCreateOpen(true)}
-          onCreateTeamClick={() => setIsCreateTeamOpen(true)}
-          onOpenSettings={() => setIsSettingsOpen(true)}
-          onSignOut={handleSignOut}
           teams={teams}
           counts={{
-            total: tasks.filter((t) => t.state === 'active').length,
+            total: tasks.filter((t) => !t.isArchived).length,
             today: views.today.length,
             needsAttention: views.needsAttention.length,
             upcoming: views.upcoming.length,
             completed: views.completed.length,
             archived: views.archived.length,
           }}
-          onRespondInvitation={async (invitationId, accept) => {
-            const repo = getTeamRepository();
-            await repo.respondToInvitation(invitationId, accept, user);
-            if (accept) {
-              await loadTeams();
-            }
-          }}
+          isMobileOpen={isMobileSidebarOpen}
+          onCloseMobile={() => setIsMobileSidebarOpen(false)}
+          onNewTaskClick={() => setIsCreateOpen(true)}
+          onCreateTeamClick={() => setIsCreateTeamOpen(true)}
+          onOpenSettings={() => setIsSettingsOpen(true)}
+          onSignOut={handleSignOut}
         />
 
-        <main className="flex-1 flex flex-col min-h-0">
+        <div className="flex flex-col flex-1 min-w-0 min-h-0">
+          <WorkspaceTopBar
+            isPreview={isPreview}
+            basePath={basePath}
+            isSettings={showSettingsModal}
+            user={user}
+            authMode={authMode}
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            priorityFilter={priorityFilter}
+            onPriorityFilterChange={setPriorityFilter}
+            onOpenMobileMenu={() => setIsMobileSidebarOpen(true)}
+            onNewTaskClick={() => setIsCreateOpen(true)}
+            onCreateTeamClick={() => setIsCreateTeamOpen(true)}
+            onOpenSettings={() => setIsSettingsOpen(true)}
+            onSignOut={handleSignOut}
+            teams={teams}
+            counts={{
+              total: tasks.filter((t) => t.state === 'active').length,
+              today: views.today.length,
+              needsAttention: views.needsAttention.length,
+              upcoming: views.upcoming.length,
+              completed: views.completed.length,
+              archived: views.archived.length,
+            }}
+            onRespondInvitation={async (invitationId, accept) => {
+              const repo = getTeamRepository();
+              await repo.respondToInvitation(invitationId, accept, user);
+              if (accept) {
+                await loadTeams();
+              }
+            }}
+          />
+
+          <main className="flex-1 flex flex-col min-w-0 min-h-0">
             <Routes>
               <Route
                 index
@@ -737,7 +902,20 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
               />
               <Route
                 path="team/:teamId"
-                element={<TeamSpaceRouteWrapper currentUser={user} basePath={basePath} />}
+                element={
+                  <TeamSpaceRouteWrapper
+                    currentUser={user}
+                    basePath={basePath}
+                    teams={teams}
+                    onSwitchTeam={(nextTeamId) => navigate(`${basePath}/team/${nextTeamId}`)}
+                    onTeamDeleted={(deletedId, deletedName) => {
+                      setTeams((prev) => prev.filter((t) => t.id !== deletedId));
+                      showToast(`Team "${deletedName}" deleted.`, 'success', 3500);
+                      navigate(basePath);
+                    }}
+                    onNotify={showToast}
+                  />
+                }
               />
               <Route
                 path="today"
@@ -884,6 +1062,7 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
               <Route path="*" element={<Navigate to={basePath} replace />} />
             </Routes>
           </main>
+        </div>
       </div>
 
       {/* Modals */}
@@ -932,6 +1111,15 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
         }}
       />
 
+      <CompleteTaskConfirmDialog
+        task={taskToConfirmComplete}
+        onCancel={() => setTaskToConfirmComplete(null)}
+        onConfirm={(task) => {
+          setTaskToConfirmComplete(null);
+          commitToggleTask(task);
+        }}
+      />
+
       {(pendingDeletions.length > 0 || toastMessage) && (
         <div className="fixed bottom-6 right-6 z-50 flex max-h-[70vh] w-[min(24rem,calc(100vw-3rem))] flex-col gap-2 overflow-y-auto">
           {pendingDeletions.map((deletion) => (
@@ -977,9 +1165,19 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
               <p className="min-w-0 flex-1 text-xs font-medium text-gray-100">
                 {toastMessage.message}
               </p>
+              {toastMessage.action && (
+                <button
+                  type="button"
+                  aria-label={toastMessage.action.ariaLabel}
+                  onClick={toastMessage.action.onClick}
+                  className="shrink-0 cursor-pointer rounded-md px-2 py-1 text-xs font-bold text-white underline decoration-white/60 underline-offset-2 hover:text-[var(--accent-soft)]"
+                >
+                  {toastMessage.action.label}
+                </button>
+              )}
               <button
                 onClick={() => setToastMessage(null)}
-                className="ml-2 cursor-pointer text-xs text-gray-400 hover:text-white"
+                className="ml-1 cursor-pointer text-xs text-gray-400 hover:text-white"
                 aria-label="Dismiss notification"
               >
                 ✕

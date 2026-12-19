@@ -81,20 +81,19 @@ describe('LandingPage Integration', () => {
       expect(mockSignInWithPopup).toHaveBeenCalledTimes(1);
       expect(screen.queryByText('Demo Preview')).not.toBeInTheDocument();
       expect(screen.queryByRole('link', { name: /back to landing page/i })).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /account menu for alex morgan/i })).toBeInTheDocument();
-      expect(screen.getByRole('heading', { name: /focus workbench/i })).toBeInTheDocument();
+      expect(screen.getByText('Alex Morgan')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: /make today count/i })).toBeInTheDocument();
     });
 
     expect(screen.getByRole('link', { name: /dashboard/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^tasks/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /all tasks/i })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /account menu for alex morgan/i }));
-    fireEvent.click(screen.getByRole('menuitem', { name: /sign out/i }));
+    fireEvent.click(screen.getByRole('button', { name: /sign out/i }));
 
     await waitFor(() => {
       expect(
         screen.getByRole('heading', {
-          name: /simple enough for anyone\. structured enough for serious work\./i,
+          name: /make today count/i,
         })
       ).toBeInTheDocument();
     });
@@ -116,7 +115,7 @@ describe('LandingPage Integration', () => {
     });
 
     expect(screen.queryByRole('link', { name: /^dashboard$/i })).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /simple enough for anyone/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /make today count/i })).toBeInTheDocument();
   });
 
   it('renders standalone not-found view when navigating to an unmapped root route', () => {

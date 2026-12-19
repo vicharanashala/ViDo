@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { SampleTask } from '../../data/sampleTasks';
+import { sortCheckpointsNewestFirst } from '../../data/taskFilters';
 import { Badge, Button, Input, DatePicker, TimePicker, useFocusTrap } from '../../components/ui';
 import { DEFAULT_CATEGORIES, type UserCategory } from '../../data/categories';
 import { X, Clock, Calendar, CheckCircle2, AlertCircle, History, Tag, Plus } from 'lucide-react';
@@ -448,29 +449,8 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
             <History className="w-3.5 h-3.5 text-[var(--accent)]" /> Progress Checkpoints & Updates
           </h3>
 
-          {task.checkpoints && task.checkpoints.length > 0 ? (
-            <div className="space-y-2 mb-3">
-              {task.checkpoints.map((cp) => (
-                <div
-                  key={cp.id}
-                  className="p-3 rounded-xl bg-[var(--canvas)] border border-[var(--line)] text-sm"
-                >
-                  <div className="flex items-center justify-between gap-2 text-xs text-[var(--faint)] mb-1">
-                    <span className="font-semibold text-[var(--accent)]">Checkpoint Logged</span>
-                    <span className="font-mono">{formatReadableTimestamp(cp.timestamp)}</span>
-                  </div>
-                  <p className="text-[var(--ink)] leading-relaxed text-sm">{cp.note}</p>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="text-xs text-[var(--faint)] italic mb-3">
-              No checkpoints recorded yet for this task.
-            </p>
-          )}
-
           {onAddCheckpoint && !isEditing && (
-            <form onSubmit={handleCheckpointSubmit} className="flex items-center gap-2">
+            <form onSubmit={handleCheckpointSubmit} className="flex items-center gap-2 mb-3">
               <input
                 type="text"
                 value={checkpointNote}
@@ -492,6 +472,27 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               </Button>
             </form>
           )}
+
+          {task.checkpoints && task.checkpoints.length > 0 ? (
+            <div className="space-y-2">
+              {sortCheckpointsNewestFirst(task.checkpoints).map((cp) => (
+                <div
+                  key={cp.id}
+                  className="p-3 rounded-xl bg-[var(--canvas)] border border-[var(--line)] text-sm"
+                >
+                  <div className="flex items-center justify-between gap-2 text-xs text-[var(--faint)] mb-1">
+                    <span className="font-semibold text-[var(--accent)]">Checkpoint Logged</span>
+                    <span className="font-mono">{formatReadableTimestamp(cp.timestamp)}</span>
+                  </div>
+                  <p className="text-[var(--ink)] leading-relaxed text-sm">{cp.note}</p>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-[var(--faint)] italic">
+              No checkpoints recorded yet for this task.
+            </p>
+          )}
         </div>
 
         {!isEditing && (
@@ -508,7 +509,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               >
                 <p className="font-semibold">Delete this task?</p>
                 <p className="mt-0.5 text-xs">
-                  The task can be restored for 60 seconds after deletion.
+                  The task can be restored for 10 seconds after deletion.
                 </p>
                 <div className="mt-3 flex justify-end gap-2">
                   <Button

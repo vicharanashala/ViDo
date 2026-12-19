@@ -12,6 +12,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { TeamTask, TeamMilestone, UserProfile } from './types';
+import { sortCheckpointsNewestFirst } from '../../data/taskFilters';
 import { Button } from '../../components/ui';
 
 export interface TeamTaskRowProps {
@@ -284,7 +285,7 @@ export const TeamTaskRow: React.FC<TeamTaskRowProps> = ({
                 <span>Checkpoint History ({task.checkpoints.length})</span>
               </div>
               <div className="space-y-2">
-                {task.checkpoints.map((cp) => (
+                {sortCheckpointsNewestFirst(task.checkpoints).map((cp) => (
                   <div
                     key={cp.id}
                     className="p-2.5 rounded-lg bg-[var(--canvas)] border border-[var(--line)] text-xs space-y-1"

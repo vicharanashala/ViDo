@@ -1,55 +1,153 @@
 @import "tailwindcss";
 
 :root {
-  /* Warm Mineral Editorial Surface Ladder */
-  --canvas: #f3f1ec;
-  --rail: #eae6dd;
-  --surface: #fcfbf8;
-  --surface-hover: #f6f4ee;
-  --line: #d8d3c7;
-  --line-strong: #beb7a8;
+  /* Momentum Sunlit Botanical Palette */
+  --canvas: #f7f8f2;         /* Soft ivory-sage page canvas & topbar */
+  --rail: #f7f8f4;           /* Soft workspace card & subtle inset */
+  --surface: #ffffff;        /* Pure white sidebar, cards, task rows, dialogs */
+  --surface-hover: #f5f7ed;  /* Gentle olive-tinted hover */
+  --note-bg: #f1f3e9;        /* Soft olive note card */
+  --line: #e7e9df;           /* Warm-olive hairline borders */
+  --line-strong: #c8d0bf;    /* Stronger border for checkboxes & active hovers */
 
-  /* Deep Slate-Spruce Typography Ladder (WCAG 4.5:1+ on paper & stone) */
-  --ink: #18201e;
-  --muted: #4b5753;
-  --faint: #636e6a;
+  /* Forest Charcoal Typography Hierarchy */
+  --ink: #242b20;            /* Primary body & heading ink */
+  --muted: #6d7567;          /* Secondary / muted text */
+  --faint: #858d80;          /* Metadata / eyebrow text */
 
-  /* Grounded Mineral Dark (used strictly for demo notice bar) */
-  --dark: #18201e;
+  /* Deep Forest Dark (Toast & Demo banner) */
+  --dark: #27361d;
+  --toast-bg: #2c3d21;
 
-  /* Default Accent: Pine Teal (completely replacing old Cobalt Blue) */
-  --accent: #0f5c5c;
-  --accent-soft: #e2efef;
+  /* Signature Chartreuse-Lime Action Accent (Momentum Hero/CTAs) */
+  --lime: #cef66c;
+  --lime-hover: #b9e950;
+  --lime-ink: #223317;
+  --hero: #dff2b1;
+  --hero-ink: #2b401e;
+  --hero-body: #50673e;
+  --ring-fill: #698b35;
+  --ring-track: #c7dda0;
+  --ring-center: #eaf7ce;
+  --ring-orbit: #bcd592;
+  --done-fill: #bfe870;
+  --focus-ring: #799f32;
+  --star-tint: #b3ce7b;
+  --cal-hover: #edf5e1;
+  --cal-ring: #a6c374;
+  --goal-fill: #b5dd65;
+
+  /* Deep Olive Text/Border Accent (WCAG AA+ on white & ivory) */
+  --accent: #577c31;
+  --accent-soft: #edf8d9;
+  --accent-badge: #d6eca9;
+  --accent-ink: #344923;
+  --dot-olive: #7d9e32;
+
+  /* Soft Lavender Focus & Avatar Accent */
+  --lavender: #efedf9;
+  --lavender-line: #eeebf7;
+  --lavender-icon: #dfdaf2;
+  --lavender-ink: #52486e;
+  --lavender-body: #726886;
+  --avatar-bg: #e4e5fc;
+  --avatar-ink: #4f5079;
 
   /* Semantic Status Pairs */
-  --green: #1e6b45;
-  --green-soft: #e4f2eb;
-  --amber: #a45a16;
-  --amber-soft: #fbf0e1;
-  --red: #9e2f2f;
-  --red-soft: #fceaea;
+  --green: #51775c;
+  --green-soft: #eaf3e9;
+  --amber: #a4512f;
+  --amber-soft: #fff0dd;
+  --red: #a34735;
+  --red-soft: #fcece8;
 
-  /* Radius & Typography */
-  --radius: 10px;
-  --font-display: 'Archivo', 'Public Sans', system-ui, -apple-system, sans-serif;
-  --font-sans: 'Public Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  /* Category Dots */
+  --cat-work: #a7bcf4;
+  --cat-personal: #eab685;
+  --cat-learning: #b5a1e5;
+  --cat-wellness: #91c894;
+
+  /* Radii & Typography */
+  --radius: 19px;
+  --font-display: 'Inter', 'Aptos', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-sans: 'Inter', 'Aptos', 'Segoe UI', system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
-/* Swappable Editorial Accent Palettes */
+/* Swappable Style Lab Palettes (keys kept for compatibility) */
 [data-accent="blue"] {
-  --accent: #0f5c5c;
-  --accent-soft: #e2efef;
+  /* Momentum Chartreuse Sage (Default) */
+  --accent: #577c31;
+  --accent-soft: #edf8d9;
+  --accent-badge: #d6eca9;
+  --accent-ink: #344923;
+  --lime: #cef66c;
+  --lime-hover: #b9e950;
+  --lime-ink: #223317;
+  --hero: #dff2b1;
+  --hero-ink: #2b401e;
+  --hero-body: #50673e;
+  --ring-fill: #698b35;
+  --ring-track: #c7dda0;
+  --ring-center: #eaf7ce;
+  --ring-orbit: #bcd592;
+  --done-fill: #bfe870;
+  --focus-ring: #799f32;
+  --star-tint: #b3ce7b;
+  --cal-hover: #edf5e1;
+  --cal-ring: #a6c374;
+  --goal-fill: #b5dd65;
+  --dot-olive: #7d9e32;
 }
 
 [data-accent="indigo"] {
-  --accent: #5c2f59;
-  --accent-soft: #f3eaf2;
+  /* Periwinkle Lavender */
+  --accent: #4f5079;
+  --accent-soft: #efedf9;
+  --accent-badge: #dfdaf2;
+  --accent-ink: #3d3659;
+  --lime: #d8d4fb;
+  --lime-hover: #c5bef7;
+  --lime-ink: #2f2947;
+  --hero: #e4e5fc;
+  --hero-ink: #2f2947;
+  --hero-body: #52486e;
+  --ring-fill: #6355a3;
+  --ring-track: #cbc9ee;
+  --ring-center: #efedf9;
+  --ring-orbit: #bdbbe6;
+  --done-fill: #c9c3f4;
+  --dot-olive: #6355a3;
+  --focus-ring: #6355a3;
+  --star-tint: #b5a1e5;
+  --cal-hover: #eeebf9;
+  --cal-ring: #a49bd6;
+  --goal-fill: #a496ea;
 }
 
 [data-accent="green"] {
-  --accent: #3f5e24;
-  --accent-soft: #eaf2e2;
+  /* Apricot Meadow */
+  --accent: #9a5a26;
+  --accent-soft: #fdf2e3;
+  --accent-badge: #f4dcb9;
+  --accent-ink: #5d3614;
+  --lime: #ffd9a0;
+  --lime-hover: #f7c77f;
+  --lime-ink: #47280d;
+  --hero: #fce8c9;
+  --hero-ink: #47280d;
+  --hero-body: #734822;
+  --ring-fill: #b86f2d;
+  --ring-track: #edd0a3;
+  --ring-center: #fdf2e3;
+  --ring-orbit: #e5c38e;
+  --done-fill: #f6cd8c;
+  --dot-olive: #b86f2d;
+  --focus-ring: #b86f2d;
+  --star-tint: #eab685;
+  --cal-hover: #fcf1e0;
+  --cal-ring: #dfb06d;
+  --goal-fill: #ebb365;
 }
 
 @theme {
@@ -65,6 +163,10 @@
   --color-dark: var(--dark);
   --color-accent: var(--accent);
   --color-accent-soft: var(--accent-soft);
+  --color-lime: var(--lime);
+  --color-lime-ink: var(--lime-ink);
+  --color-hero: var(--hero);
+  --color-lavender: var(--lavender);
   --color-vido-green: var(--green);
   --color-vido-green-soft: var(--green-soft);
   --color-vido-amber: var(--amber);
@@ -80,20 +182,22 @@ html {
   font-family: var(--font-sans);
   scroll-padding-top: 96px;
   scroll-behavior: smooth;
+  background-color: var(--canvas);
 }
 
 body {
   background-color: var(--canvas);
   color: var(--ink);
   font-family: var(--font-sans);
+  font-synthesis: none;
   caret-color: var(--accent);
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
 }
 
 ::selection {
-  background-color: var(--accent-soft);
-  color: var(--accent);
+  background-color: var(--lime);
+  color: var(--lime-ink);
 }
 
 h1,
@@ -108,10 +212,25 @@ a {
   text-decoration-thickness: 1.5px;
 }
 
-/* Global accessible focus ring (WCAG 2px perimeter) */
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
+}
+
+@keyframes momentum-pop {
+  0% {
+    transform: scale(0.8);
+  }
+  55% {
+    transform: scale(1.16);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.animate-momentum-pop {
+  animation: momentum-pop 0.3s ease;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -128,7 +247,6 @@ a {
   }
 }
 
-/* Subtle scrollbar matching Warm Mineral surfaces */
 .workspace-sidebar-scrollbar {
   scrollbar-color: var(--line-strong) transparent;
   scrollbar-width: thin;
@@ -152,10 +270,10 @@ a {
   background-color: var(--faint);
 }
 
-/* Hide scrollbar for clean horizontal tab strips on mobile */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;

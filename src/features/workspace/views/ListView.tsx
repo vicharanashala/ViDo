@@ -76,7 +76,7 @@ export const ListView: React.FC<ListViewProps> = ({
   return (
     <div
       className={`grid grid-cols-1 lg:grid-cols-12 lg:overflow-hidden ${
-        isPreview ? 'lg:h-[calc(100vh-142px)]' : 'lg:h-[calc(100vh-100px)]'
+        isPreview ? 'lg:h-[calc(100vh-114px)]' : 'lg:h-[calc(100vh-72px)]'
       }`}
     >
       {/* Left Master Pane */}
@@ -120,7 +120,7 @@ export const ListView: React.FC<ListViewProps> = ({
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto divide-y divide-[var(--line)] workspace-sidebar-scrollbar">
+        <div className="flex-1 overflow-y-auto p-3 space-y-2 workspace-sidebar-scrollbar">
           {filteredTasks.length > 0 ? (
             filteredTasks.map((task) => {
               const isSelected = activeTask?.id === task.id;
@@ -151,10 +151,10 @@ export const ListView: React.FC<ListViewProps> = ({
                     }
                   }}
                   aria-label={`Select task: ${task.title}`}
-                  className={`flex items-start gap-3 px-4 sm:px-5 py-3.5 transition-colors cursor-pointer ${
+                  className={`flex items-start gap-3 px-3.5 py-3 rounded-[13px] bg-[var(--surface)] border transition-all cursor-pointer hover:shadow-[0_4px_14px_rgba(43,64,30,0.03)] ${
                     isSelected
-                      ? 'bg-[var(--accent-soft)]/75'
-                      : 'bg-[var(--surface)]/50 hover:bg-[var(--surface)]'
+                      ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]/25'
+                      : 'border-[#e9ebe2] hover:border-[var(--ring-orbit)]'
                   }`}
                 >
                   {onToggleTask ? (
@@ -171,15 +171,17 @@ export const ListView: React.FC<ListViewProps> = ({
                           : `Mark "${task.title}" as completed`
                       }
                       aria-pressed={isCompleted}
-                      className="mt-0.5 shrink-0 w-5 h-5 rounded-full flex items-center justify-center cursor-pointer hover:bg-[var(--rail)]"
+                      className={`mt-0.5 shrink-0 w-[22px] h-[22px] rounded-[7px] flex items-center justify-center transition-all cursor-pointer ${
+                        isCompleted
+                          ? 'bg-[var(--done-fill)] text-[var(--lime-ink)] animate-momentum-pop'
+                          : isOverdue
+                            ? 'border-[1.7px] border-[var(--red)]/70 hover:bg-[var(--red-soft)]'
+                            : 'border-[1.7px] border-[#c8d0bf] hover:border-[var(--ring-fill)] hover:bg-[var(--ring-center)]'
+                      }`}
                     >
                       {isCompleted ? (
-                        <CheckCircle2 className="w-4.5 h-4.5 text-[var(--green)]" />
-                      ) : isOverdue ? (
-                        <span className="w-4 h-4 rounded-full border-2 border-[var(--red)]/70" />
-                      ) : (
-                        <span className="w-4 h-4 rounded-full border-2 border-[var(--line-strong)] hover:border-[var(--accent)]" />
-                      )}
+                        <CheckCircle2 className="w-3.5 h-3.5 stroke-[2.5]" />
+                      ) : null}
                     </button>
                   ) : null}
 

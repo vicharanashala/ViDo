@@ -8,39 +8,53 @@ export type AccentCandidate = 'blue' | 'indigo' | 'green';
 export const ACCENTS: { id: AccentCandidate; name: string; hex: string; bgHex: string; desc: string }[] = [
   {
     id: 'blue',
-    name: 'Pine Teal',
-    hex: '#0f5c5c',
-    bgHex: '#e2efef',
-    desc: 'Calm architectural teal pairing with warm sand-stone and slate-spruce ink.',
+    name: 'Chartreuse Sage',
+    hex: '#cef66c',
+    bgHex: '#edf8d9',
+    desc: 'Vibrant sunlit lime with deep forest ink on warm ivory-sage.',
   },
   {
     id: 'indigo',
-    name: 'Plum Slate',
-    hex: '#5c2f59',
-    bgHex: '#f3eaf2',
-    desc: 'Deep editorial plum for refined focus and high contrast on rag paper.',
+    name: 'Periwinkle Lavender',
+    hex: '#d8d4fb',
+    bgHex: '#efedf9',
+    desc: 'Soft reflective lavender paired with calm plum-slate typography.',
   },
   {
     id: 'green',
-    name: 'Moss Olive',
-    hex: '#3f5e24',
-    bgHex: '#eaf2e2',
-    desc: 'Grounded botanical olive emphasizing steady, low-noise execution.',
+    name: 'Apricot Meadow',
+    hex: '#ffd9a0',
+    bgHex: '#fdf2e3',
+    desc: 'Warm sunlit peach-cream emphasizing gentle, steady execution.',
   },
 ];
 
 const SURFACE_TOKENS = [
-  { token: '--canvas', label: 'Sand-Stone', desc: 'Main drafting ground' },
-  { token: '--rail', label: 'Milled Linen', desc: 'Top nav & secondary plane' },
-  { token: '--surface', label: 'Warm Paper', desc: 'Active inspector & cards' },
-  { token: '--line', label: 'Hairline', desc: '1px structural rules' },
+  { token: '--canvas', label: 'Ivory Sage', desc: 'Main page ground & topbar' },
+  { token: '--rail', label: 'Soft Meadow', desc: 'Workspace & inset surfaces' },
+  { token: '--surface', label: 'Pure White', desc: 'Sidebar, cards & task rows' },
+  { token: '--line', label: 'Olive Hairline', desc: '1px structural borders' },
 ];
 
 export const StyleLab: React.FC = () => {
-  const [activeAccent, setActiveAccent] = useState<AccentCandidate>('blue');
+  const [activeAccent, setActiveAccent] = useState<AccentCandidate>(() => {
+    try {
+      const saved = localStorage.getItem('vido_accent');
+      if (saved === 'blue' || saved === 'indigo' || saved === 'green') return saved;
+    } catch {
+      // Ignore storage errors
+    }
+    const attr = document.documentElement.getAttribute('data-accent');
+    return attr === 'blue' || attr === 'indigo' || attr === 'green' ? attr : 'blue';
+  });
 
   useEffect(() => {
     document.documentElement.setAttribute('data-accent', activeAccent);
+    try {
+      localStorage.setItem('vido_accent', activeAccent);
+    } catch {
+      // Ignore storage errors
+    }
   }, [activeAccent]);
 
   return (
@@ -67,7 +81,7 @@ export const StyleLab: React.FC = () => {
               ViDo Theme & Accent Lab
             </h1>
             <p className="text-sm text-[var(--muted)] mt-1">
-              Warm Mineral editorial surfaces with swappable high-contrast accents (Archivo + Public Sans).
+              Momentum sunlit surfaces with swappable chartreuse, lavender, and apricot accents (Inter).
             </p>
           </div>
         </div>
@@ -112,7 +126,7 @@ export const StyleLab: React.FC = () => {
         </section>
 
         <section className="space-y-3">
-          <h2 className="font-display text-base font-semibold">Warm Mineral Surface Ladder</h2>
+          <h2 className="font-display text-base font-semibold">Momentum Surface Ladder</h2>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {SURFACE_TOKENS.map((item) => (
               <div

@@ -21,13 +21,20 @@ export const LandingHero: React.FC<LandingHeroProps> = ({ onGoogleSignInClick })
 
   return (
     <div className="flex flex-col justify-center py-10 lg:py-16 pr-0 lg:pr-10">
-      <h1 className="font-display text-4xl sm:text-5xl xl:text-[54px] font-extrabold tracking-[-0.03em] text-[var(--ink)] leading-[1.05]">
-        Simple enough for anyone.{' '}
-        <span className="text-[var(--accent)]">Structured enough for serious work.</span>
+      <div className="inline-flex items-center gap-2 self-start px-3 py-1 rounded-full bg-[var(--accent-soft)] text-[var(--accent-ink)] text-[11px] font-extrabold uppercase tracking-[1.2px] mb-5">
+        <span className="w-1.5 h-1.5 rounded-full bg-[var(--dot-olive)]" aria-hidden="true" />
+        Calm Daily Momentum
+      </div>
+
+      <h1 className="font-display text-4xl sm:text-5xl xl:text-[54px] font-extrabold tracking-[-0.035em] text-[var(--ink)] leading-[1.06]">
+        Make today count<span className="text-[var(--dot-olive)]">.</span>{' '}
+        <span className="block text-[#50673e] mt-1 font-bold text-3xl sm:text-4xl xl:text-[38px] tracking-[-0.025em]">
+          Simple enough for anyone. Structured enough for serious work.
+        </span>
       </h1>
 
-      <p className="mt-5 text-base sm:text-lg text-[var(--muted)] max-w-[52ch] leading-relaxed">
-        Track real work with timestamped progress checkpoints instead of chasing status updates. One split workbench for personal errands, household deadlines, and shared team delivery.
+      <p className="mt-5 text-base sm:text-[17px] text-[var(--muted)] max-w-[52ch] leading-relaxed">
+        Track real progress with timestamped checkpoint notes instead of chasing status updates. One sunlit workspace for daily habits, household errands, and shared team delivery.
       </p>
 
       <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -71,15 +78,15 @@ export const LandingHero: React.FC<LandingHeroProps> = ({ onGoogleSignInClick })
       <dl className="mt-10 pt-6 border-t border-[var(--line)] grid grid-cols-3 gap-4 max-w-md text-xs">
         <div>
           <dt className="text-[var(--faint)] font-medium">Workflow</dt>
-          <dd className="text-[var(--ink)] font-semibold mt-0.5">Split Workbench</dd>
+          <dd className="text-[var(--ink)] font-bold mt-0.5">Daily Momentum</dd>
         </div>
         <div>
           <dt className="text-[var(--faint)] font-medium">Accountability</dt>
-          <dd className="text-[var(--ink)] font-semibold mt-0.5">Checkpoint Logs</dd>
+          <dd className="text-[var(--ink)] font-bold mt-0.5">Checkpoint Logs</dd>
         </div>
         <div>
           <dt className="text-[var(--faint)] font-medium">Sync</dt>
-          <dd className="text-[var(--ink)] font-semibold mt-0.5">Private by Default</dd>
+          <dd className="text-[var(--ink)] font-bold mt-0.5">Private by Default</dd>
         </div>
       </dl>
     </div>

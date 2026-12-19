@@ -31,24 +31,24 @@ export const ACCENTS: {
 }[] = [
   {
     id: 'blue',
-    name: 'Cobalt Blue',
-    hex: '#305fdd',
-    bgHex: '#eef3ff',
-    desc: 'Crisp, direct, and classic productivity tone. Ideal for clean modern workspaces.',
+    name: 'Chartreuse Sage',
+    hex: '#cef66c',
+    bgHex: '#edf8d9',
+    desc: 'Vibrant sunlit lime with deep forest ink on warm ivory-sage.',
   },
   {
     id: 'indigo',
-    name: 'Deep Indigo',
-    hex: '#4338ca',
-    bgHex: '#eef2ff',
-    desc: 'Warm, refined, professional software tone. Higher contrast against white surfaces.',
+    name: 'Periwinkle Lavender',
+    hex: '#d8d4fb',
+    bgHex: '#efedf9',
+    desc: 'Soft reflective lavender paired with calm plum-slate typography.',
   },
   {
     id: 'green',
-    name: 'Forest Green',
-    hex: '#247a56',
-    bgHex: '#eaf6f0',
-    desc: 'Calm, grounded, organic focus. Emphasizes steady progress and low-anxiety execution.',
+    name: 'Apricot Meadow',
+    hex: '#ffd9a0',
+    bgHex: '#fdf2e3',
+    desc: 'Warm sunlit peach-cream emphasizing gentle, steady execution.',
   },
 ];
 
@@ -401,7 +401,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           className="w-11 h-11 rounded-xl border border-black/10 shrink-0 shadow-2xs flex items-center justify-center transition-transform"
                           style={{ backgroundColor: accent.hex }}
                         >
-                          {isSelected && <Check className="w-5 h-5 text-white" />}
+                          {isSelected && <Check className="w-5 h-5 text-[#242b20]" />}
                         </span>
                         <div className="min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
@@ -460,7 +460,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </div>
                   </div>
                   <Badge variant="accent" className="px-3 py-1 text-xs font-bold">
-                    Previewing: {activeAccent.toUpperCase()}
+                    Previewing: {ACCENTS.find((a) => a.id === activeAccent)?.name || activeAccent}
                   </Badge>
                 </div>
 

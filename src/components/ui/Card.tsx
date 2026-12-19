@@ -12,9 +12,9 @@ export const Card: React.FC<CardProps> = ({
 }) => {
   return (
     <div
-      className={`bg-[var(--surface)] border border-[var(--line)] rounded-xl p-5 transition-all duration-150 ${
+      className={`bg-[var(--surface)] border border-[var(--line)] rounded-[19px] p-5 transition-all duration-150 ${
         hoverable
-          ? 'hover:border-[var(--line-strong)] hover:bg-[var(--surface-hover)] hover:shadow-xs cursor-pointer'
+          ? 'hover:border-[var(--line-strong)] hover:shadow-[0_4px_14px_rgba(43,64,30,0.04)] cursor-pointer'
           : ''
       } ${className}`}
       {...props}
@@ -23,4 +23,3 @@ export const Card: React.FC<CardProps> = ({
     </div>
   );
 };
-

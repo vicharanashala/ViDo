@@ -74,6 +74,8 @@ describe('TeamTaskCreateModal', () => {
     expect(screen.getByLabelText(/target deadline/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/associated milestone/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/assign deliverable to/i)).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Alex Developer' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /alex@vido\.app/i })).not.toBeInTheDocument();
   });
 
   it('creates task and invokes callbacks upon submission', async () => {
