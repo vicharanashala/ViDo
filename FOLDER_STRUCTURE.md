@@ -90,7 +90,7 @@ Each subfolder under `src/features/` encapsulates a complete user-facing product
 - **Components**:
   - `WorkspaceLayout.tsx`: Shared shell layout with persistent demo banner, Momentum left sidebar, single-row topbar, completion confirmation modal, Undo toast stack, and subroutes.
   - `WorkspaceTopBar.tsx`: Single-row `72px` topbar with breadcrumb, live search (`/` / `⌘K`), priority filter, notification bell, and primary CTA.
-  - `WorkspaceSidebar.tsx`: Collapsible `245px` white navigation sidebar with brand mark, workspace card, view links (Archived link currently hidden), Teams links, note card, Theme Lab, Settings, and Sign Out.
+  - `WorkspaceSidebar.tsx`: Collapsible `245px` white navigation sidebar with brand mark, view links (Archived link currently hidden), Teams links, note card, user-named Settings tab, and Sign Out.
   - `useCalendar.ts` / `usePlanningTargets.ts` / `useCategories.ts`: Mode-aware hooks selecting the NestJS user API stores in `src/lib/` (live) or preview `localStorage`.
   - `TaskInspectorPane.tsx`: Live task inspector with inline editing, 10s-recoverable deletion confirmation, and newest-first Checkpoint Log (open fading top stem, closed bottom dot, composer above).
   - `TaskRow.tsx`: Horizontal, scannable task row with priority badge and checkpoint counts.

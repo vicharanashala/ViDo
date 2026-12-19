@@ -13,7 +13,6 @@ import {
   LogOut,
   Users,
   Settings,
-  Palette,
   X,
   PanelLeftClose,
   PanelLeftOpen,
@@ -333,18 +332,6 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
           )}
 
           <div className="flex flex-col gap-0.5 pt-1">
-            <Link
-              to="/style-lab"
-              onClick={mobile ? onCloseMobile : undefined}
-              title={collapsed ? 'Theme Lab' : undefined}
-              className={`flex items-center ${
-                collapsed ? 'justify-center' : 'gap-2.5 px-3'
-              } py-1.5 rounded-[9px] text-[12.5px] font-semibold text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] transition-colors`}
-            >
-              <Palette className="w-3.5 h-3.5 shrink-0" />
-              {!collapsed && <span>Theme Lab</span>}
-            </Link>
-
             {onOpenSettings && (
               <button
                 type="button"
