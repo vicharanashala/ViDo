@@ -2,8 +2,8 @@ import React, { useMemo, useState } from 'react';
 import { SampleTask } from '../../../data/sampleTasks';
 import { DEFAULT_CATEGORIES, type UserCategory } from '../../../data/categories';
 import { TaskInspectorPane } from '../TaskInspectorPane';
-import { Badge, Button } from '../../../components/ui';
-import { AlertCircle, CheckCircle2, Clock, Inbox, MessageSquare, Plus } from 'lucide-react';
+import { Badge, Button, Select } from '../../../components/ui';
+import { AlertCircle, CheckCircle2, Clock, Inbox, MessageSquare, Plus, Tag, X } from 'lucide-react';
 import { getTodayDateString, getCurrentTimeString } from '../../../utils/dateUtils';
 
 export interface ListViewProps {
@@ -62,11 +62,22 @@ export const ListView: React.FC<ListViewProps> = ({
   }, [selectedTaskId, filteredTasks]);
 
   const categories = [
-    { id: 'all', label: 'All', count: tasks.length },
+    { id: 'all', label: 'All categories', count: tasks.length, color: undefined },
     ...userCategories.map((c) => ({
       id: c.id,
       label: c.name,
       count: tasks.filter((t) => t.category === c.id).length,
+      color:
+        c.color ||
+        (c.id === 'work'
+          ? 'var(--cat-work)'
+          : c.id === 'personal'
+            ? 'var(--cat-personal)'
+            : c.id === 'learning'
+              ? 'var(--cat-learning)'
+              : c.id === 'wellness'
+                ? 'var(--cat-wellness)'
+                : 'var(--accent)'),
     })),
   ];
 
@@ -98,25 +109,36 @@ export const ListView: React.FC<ListViewProps> = ({
             )}
           </div>
 
-          <div role="group" aria-label="Filter by category" className="flex flex-wrap gap-1.5">
-            {categories.map((cat) => {
-              const isSelected = selectedCategory === cat.id;
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  aria-pressed={isSelected}
-                  onClick={() => setSelectedCategory(cat.id)}
-                  className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
-                    isSelected
-                      ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'
-                      : 'bg-[var(--rail)]/70 text-[var(--muted)] hover:text-[var(--ink)]'
-                  }`}
-                >
-                  {cat.label} ({cat.count})
-                </button>
-              );
-            })}
+          <div className="flex items-center gap-1.5">
+            <div className="flex-1 min-w-0">
+              <Select
+                id="list-category-filter"
+                ariaLabel="Filter by category"
+                size="sm"
+                value={selectedCategory}
+                onChange={setSelectedCategory}
+                leadingIcon={<Tag className="w-3.5 h-3.5" aria-hidden="true" />}
+                searchable={userCategories.length > 5}
+                searchPlaceholder="Search categories..."
+                options={categories.map((cat) => ({
+                  value: cat.id,
+                  label: cat.label,
+                  dotColor: cat.color,
+                  suffix: `${cat.count}`,
+                }))}
+              />
+            </div>
+            {selectedCategory !== 'all' && (
+              <button
+                type="button"
+                onClick={() => setSelectedCategory('all')}
+                aria-label="Clear category filter"
+                title="Clear category filter"
+                className="p-1.5 rounded-lg border border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         </div>
 

@@ -63,4 +63,34 @@ describe('Select', () => {
     fireEvent.keyDown(trigger, { key: 'Enter' });
     expect(onChange).toHaveBeenCalledWith('medium');
   });
+
+  it('filters options when searchable is enabled', () => {
+    const onChange = vi.fn();
+    render(
+      <Select
+        id="cat-search"
+        ariaLabel="Filter by category"
+        value="all"
+        onChange={onChange}
+        searchable
+        searchPlaceholder="Search categories..."
+        options={[
+          { value: 'all', label: 'All categories', suffix: '5' },
+          { value: 'work', label: 'Work', suffix: '2' },
+          { value: 'fitness', label: 'Fitness', suffix: '1' },
+          { value: 'reading', label: 'Reading', suffix: '2' },
+        ]}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('combobox', { name: /filter by category/i }));
+    const search = screen.getByLabelText(/search categories/i);
+    fireEvent.change(search, { target: { value: 'fit' } });
+
+    expect(screen.getByRole('option', { name: /fitness/i })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /work/i })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('option', { name: /fitness/i }));
+    expect(onChange).toHaveBeenCalledWith('fitness');
+  });
 });

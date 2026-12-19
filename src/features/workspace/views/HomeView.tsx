@@ -8,12 +8,14 @@ import {
 import { getHomeDashboardTasks, HomeDashboardTasks } from '../../../data/taskFilters';
 import { DEFAULT_CATEGORIES, type UserCategory } from '../../../data/categories';
 import { TaskInspectorPane } from '../TaskInspectorPane';
+import { Select } from '../../../components/ui';
 import {
   Check,
   MessageSquare,
   Inbox,
   Plus,
   Sparkles,
+  Tag,
   X,
   ArrowUpDown,
 } from 'lucide-react';
@@ -229,9 +231,21 @@ export const HomeView: React.FC<HomeViewProps> = ({
     }
 
     if (selectedCategory !== 'all') {
-      list = list.filter(
-        (t) => t.category.toLowerCase() === selectedCategory.toLowerCase()
+      const selectedCatObj = categories.find(
+        (c) =>
+          c.id.toLowerCase() === selectedCategory.toLowerCase() ||
+          c.name.toLowerCase() === selectedCategory.toLowerCase()
       );
+      list = list.filter((t) => {
+        const taskCat = t.category.toLowerCase();
+        if (selectedCatObj) {
+          return (
+            taskCat === selectedCatObj.id.toLowerCase() ||
+            taskCat === selectedCatObj.name.toLowerCase()
+          );
+        }
+        return taskCat === selectedCategory.toLowerCase();
+      });
     }
 
     if (priorityFilter !== 'all') {
@@ -265,6 +279,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     selectedDateStr,
     statusFilter,
     selectedCategory,
+    categories,
     priorityFilter,
     searchQuery,
     sortMode,
@@ -548,46 +563,53 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   })}
                 </div>
 
-                {/* Wrapping Category Chips */}
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <button
-                    type="button"
-                    aria-pressed={selectedCategory === 'all'}
-                    onClick={() => setSelectedCategory('all')}
-                    className={`px-2.5 py-1 rounded-[7px] text-xs font-semibold transition-colors cursor-pointer ${
-                      selectedCategory === 'all'
-                        ? 'bg-[var(--accent-soft)] text-[var(--accent-ink)]'
-                        : 'text-[var(--muted)] hover:bg-[var(--surface-hover)]'
-                    }`}
-                  >
-                    All lists
-                  </button>
-                  {categories.map((cat) => {
-                    const active =
-                      selectedCategory.toLowerCase() === cat.name.toLowerCase();
-                    return (
-                      <button
-                        key={cat.id}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() =>
-                          setSelectedCategory(active ? 'all' : cat.name)
-                        }
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[7px] text-xs font-semibold capitalize transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-[var(--surface)] text-[var(--ink)] border border-[var(--line-strong)]'
-                            : 'text-[var(--muted)] hover:bg-[var(--surface-hover)] border border-transparent'
-                        }`}
-                      >
-                        <span
-                          className="w-2 h-2 rounded-full shrink-0"
-                          style={{ backgroundColor: getCategoryDotColor(cat.name) }}
-                          aria-hidden="true"
-                        />
-                        {cat.name}
-                      </button>
-                    );
-                  })}
+                {/* Category Filter Dropdown */}
+                <div className="flex items-center gap-1.5">
+                  <div className="w-[185px]">
+                    <Select
+                      id="home-category-filter"
+                      ariaLabel="Filter by category"
+                      size="sm"
+                      value={selectedCategory}
+                      onChange={setSelectedCategory}
+                      leadingIcon={<Tag className="w-3.5 h-3.5" aria-hidden="true" />}
+                      searchable={categories.length > 5}
+                      searchPlaceholder="Search categories..."
+                      options={[
+                        {
+                          value: 'all',
+                          label: 'All categories',
+                          suffix: `${nonArchived.length}`,
+                        },
+                        ...categories.map((cat) => {
+                          const count = nonArchived.filter((t) => {
+                            const tc = t.category.toLowerCase();
+                            return (
+                              tc === cat.id.toLowerCase() ||
+                              tc === cat.name.toLowerCase()
+                            );
+                          }).length;
+                          return {
+                            value: cat.id,
+                            label: cat.name,
+                            dotColor: cat.color || getCategoryDotColor(cat.name),
+                            suffix: `${count}`,
+                          };
+                        }),
+                      ]}
+                    />
+                  </div>
+                  {selectedCategory !== 'all' && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCategory('all')}
+                      aria-label="Clear category filter"
+                      title="Clear category filter"
+                      className="p-1.5 rounded-lg border border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer shrink-0"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
               </div>
 

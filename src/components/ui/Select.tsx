@@ -1,6 +1,6 @@
-import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown } from 'lucide-react';
+import { Check, ChevronDown, Search } from 'lucide-react';
 
 export interface SelectOption<T extends string = string> {
   value: T;
@@ -24,6 +24,9 @@ export interface SelectProps<T extends string = string> {
   className?: string;
   ariaLabel?: string;
   size?: 'sm' | 'md';
+  searchable?: boolean;
+  searchPlaceholder?: string;
+  leadingIcon?: React.ReactNode;
 }
 
 interface PopoverCoords {
@@ -52,6 +55,9 @@ export function Select<T extends string = string>({
   className = '',
   ariaLabel,
   size = 'md',
+  searchable = false,
+  searchPlaceholder = 'Search...',
+  leadingIcon,
 }: SelectProps<T>) {
   const generatedId = useId();
   const triggerId = id || generatedId;
@@ -64,19 +70,26 @@ export function Select<T extends string = string>({
   const [open, setOpen] = useState(false);
   const [coords, setCoords] = useState<PopoverCoords | null>(null);
   const [activeIndex, setActiveIndex] = useState<number>(-1);
+  const [searchQuery, setSearchQuery] = useState('');
 
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
-  const selectedIndex = options.findIndex((o) => o.value === value);
-  const selectedOption = selectedIndex >= 0 ? options[selectedIndex] : undefined;
+  const visibleOptions = useMemo(() => {
+    if (!searchable || !searchQuery.trim()) return options;
+    const q = searchQuery.toLowerCase().trim();
+    return options.filter((o) => o.label.toLowerCase().includes(q));
+  }, [options, searchable, searchQuery]);
+
+  const selectedOption = options.find((o) => o.value === value);
 
   const findNextEnabled = (start: number, step: 1 | -1): number => {
-    if (options.length === 0) return -1;
+    if (visibleOptions.length === 0) return -1;
     let idx = start;
-    for (let i = 0; i < options.length; i++) {
-      idx = (idx + step + options.length) % options.length;
-      if (!options[idx].disabled) return idx;
+    for (let i = 0; i < visibleOptions.length; i++) {
+      idx = (idx + step + visibleOptions.length) % visibleOptions.length;
+      if (!visibleOptions[idx].disabled) return idx;
     }
     return -1;
   };
@@ -87,14 +100,15 @@ export function Select<T extends string = string>({
     const rect = trigger.getBoundingClientRect();
     const spaceBelow = window.innerHeight - rect.bottom - MARGIN - GAP;
     const spaceAbove = rect.top - MARGIN - GAP;
-    const estimatedHeight = Math.min(options.length * 36 + 12, MAX_MENU_HEIGHT);
+    const searchHeader = searchable ? 44 : 0;
+    const estimatedHeight = Math.min(options.length * 36 + 12 + searchHeader, MAX_MENU_HEIGHT + searchHeader);
 
     const openUpward = spaceBelow < Math.min(estimatedHeight, 160) && spaceAbove > spaceBelow;
     const maxHeight = Math.max(
-      120,
-      Math.min(MAX_MENU_HEIGHT, openUpward ? spaceAbove : spaceBelow)
+      140,
+      Math.min(MAX_MENU_HEIGHT + searchHeader, openUpward ? spaceAbove : spaceBelow)
     );
-    const width = Math.min(Math.max(rect.width, 160), window.innerWidth - MARGIN * 2);
+    const width = Math.min(Math.max(rect.width, 190), window.innerWidth - MARGIN * 2);
     const left = Math.min(Math.max(rect.left, MARGIN), window.innerWidth - width - MARGIN);
     const top = openUpward
       ? Math.max(MARGIN, rect.top - GAP - Math.min(estimatedHeight, maxHeight))
@@ -110,13 +124,20 @@ export function Select<T extends string = string>({
   };
 
   useLayoutEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setSearchQuery('');
+      return;
+    }
     updatePosition();
+    const selIdx = visibleOptions.findIndex((o) => o.value === value);
     const startIdx =
-      selectedIndex >= 0 && !options[selectedIndex]?.disabled
-        ? selectedIndex
+      selIdx >= 0 && !visibleOptions[selIdx]?.disabled
+        ? selIdx
         : findNextEnabled(-1, 1);
     setActiveIndex(startIdx);
+    if (searchable) {
+      requestAnimationFrame(() => searchInputRef.current?.focus());
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, options.length]);
 
@@ -181,9 +202,12 @@ export function Select<T extends string = string>({
         break;
       case 'Enter':
       case ' ':
+        if (e.key === ' ' && searchable && document.activeElement === searchInputRef.current) {
+          return;
+        }
         e.preventDefault();
-        if (activeIndex >= 0 && options[activeIndex]) {
-          selectOption(options[activeIndex]);
+        if (activeIndex >= 0 && visibleOptions[activeIndex]) {
+          selectOption(visibleOptions[activeIndex]);
         }
         break;
       case 'Escape':
@@ -237,6 +261,7 @@ export function Select<T extends string = string>({
         }`}
       >
         <span className="flex items-center gap-2 min-w-0 truncate">
+          {leadingIcon && <span className="shrink-0 text-[var(--muted)]">{leadingIcon}</span>}
           {selectedOption?.dotColor && (
             <span
               className="w-2.5 h-2.5 rounded-full shrink-0 border border-black/10"
@@ -282,64 +307,89 @@ export function Select<T extends string = string>({
               maxHeight: coords.maxHeight,
               zIndex: 1000,
             }}
-            className="overflow-y-auto p-1.5 bg-[var(--surface)] border border-[var(--line-strong)] rounded-xl shadow-2xl"
+            className="flex flex-col bg-[var(--surface)] border border-[var(--line-strong)] rounded-xl shadow-2xl overflow-hidden"
           >
-            {options.length === 0 ? (
-              <div className="px-2.5 py-2 text-xs text-[var(--faint)] italic">
-                No options available
-              </div>
-            ) : (
-              options.map((opt, idx) => {
-                const isSelected = opt.value === value;
-                const isActive = idx === activeIndex;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    role="option"
-                    aria-selected={isSelected}
-                    disabled={opt.disabled}
-                    onMouseEnter={() => !opt.disabled && setActiveIndex(idx)}
-                    onMouseDown={(e) => {
-                      // Keep focus from bouncing before click fires
-                      e.preventDefault();
+            {searchable && (
+              <div className="p-2 border-b border-[var(--line)] shrink-0">
+                <div className="relative flex items-center">
+                  <Search
+                    className="w-3.5 h-3.5 text-[var(--faint)] absolute left-2.5 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <input
+                    ref={searchInputRef}
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      setActiveIndex(0);
                     }}
-                    onClick={() => selectOption(opt)}
-                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-left transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-                      size === 'sm' ? 'text-xs' : 'text-sm'
-                    } ${
-                      isSelected
-                        ? 'bg-[var(--accent-soft)] text-[var(--accent-ink)] font-semibold'
-                        : isActive
-                          ? 'bg-[var(--surface-hover)] text-[var(--ink)]'
-                          : 'text-[var(--ink)] hover:bg-[var(--surface-hover)]'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2 min-w-0 truncate">
-                      {opt.dotColor && (
-                        <span
-                          className="w-2.5 h-2.5 rounded-full shrink-0 border border-black/10"
-                          style={{ backgroundColor: opt.dotColor }}
+                    onKeyDown={handleKeyDown}
+                    placeholder={searchPlaceholder}
+                    aria-label={searchPlaceholder}
+                    className="w-full pl-8 pr-2.5 py-1.5 text-xs bg-[var(--input-bg)] text-[var(--ink)] placeholder-[var(--faint)] border border-[var(--line)] rounded-lg focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+                  />
+                </div>
+              </div>
+            )}
+            <div className="overflow-y-auto p-1.5 flex-1">
+              {visibleOptions.length === 0 ? (
+                <div className="px-2.5 py-2 text-xs text-[var(--faint)] italic">
+                  No matches found
+                </div>
+              ) : (
+                visibleOptions.map((opt, idx) => {
+                  const isSelected = opt.value === value;
+                  const isActive = idx === activeIndex;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      role="option"
+                      aria-selected={isSelected}
+                      disabled={opt.disabled}
+                      onMouseEnter={() => !opt.disabled && setActiveIndex(idx)}
+                      onMouseDown={(e) => {
+                        // Keep focus from bouncing before click fires
+                        e.preventDefault();
+                      }}
+                      onClick={() => selectOption(opt)}
+                      className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-left transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                        size === 'sm' ? 'text-xs' : 'text-sm'
+                      } ${
+                        isSelected
+                          ? 'bg-[var(--accent-soft)] text-[var(--accent-ink)] font-semibold'
+                          : isActive
+                            ? 'bg-[var(--surface-hover)] text-[var(--ink)]'
+                            : 'text-[var(--ink)] hover:bg-[var(--surface-hover)]'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 min-w-0 truncate">
+                        {opt.dotColor && (
+                          <span
+                            className="w-2.5 h-2.5 rounded-full shrink-0 border border-black/10"
+                            style={{ backgroundColor: opt.dotColor }}
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span className="truncate">{opt.label}</span>
+                        {opt.suffix && (
+                          <span className="text-[11px] font-mono text-[var(--faint)] shrink-0">
+                            {opt.suffix}
+                          </span>
+                        )}
+                      </span>
+                      {isSelected && (
+                        <Check
+                          className="w-3.5 h-3.5 text-[var(--accent)] shrink-0"
                           aria-hidden="true"
                         />
                       )}
-                      <span className="truncate">{opt.label}</span>
-                      {opt.suffix && (
-                        <span className="text-[11px] text-[var(--faint)] shrink-0">
-                          {opt.suffix}
-                        </span>
-                      )}
-                    </span>
-                    {isSelected && (
-                      <Check
-                        className="w-3.5 h-3.5 text-[var(--accent)] shrink-0"
-                        aria-hidden="true"
-                      />
-                    )}
-                  </button>
-                );
-              })
-            )}
+                    </button>
+                  );
+                })
+              )}
+            </div>
           </div>,
           document.body
         )}

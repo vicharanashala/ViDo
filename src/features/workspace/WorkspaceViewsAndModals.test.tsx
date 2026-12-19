@@ -144,13 +144,15 @@ describe('Workspace Views and Modals', () => {
 
       expect(screen.getByRole('heading', { name: /all your tasks/i })).toBeInTheDocument();
 
-      // Category chip filtering
-      fireEvent.click(screen.getByRole('button', { name: /^personal$/i }));
-      expect(screen.getByRole('button', { name: /^personal$/i })).toHaveAttribute('aria-pressed', 'true');
+      // Category filter dropdown
+      const categoryFilter = screen.getByRole('combobox', { name: /filter by category/i });
+      fireEvent.click(categoryFilter);
+      fireEvent.click(screen.getByRole('option', { name: /personal/i }));
+      expect(categoryFilter).toHaveTextContent(/personal/i);
 
-      // Reset to All lists
-      fireEvent.click(screen.getByRole('button', { name: /all lists/i }));
-      expect(screen.getByRole('button', { name: /all lists/i })).toHaveAttribute('aria-pressed', 'true');
+      // Reset to All categories via clear button
+      fireEvent.click(screen.getByRole('button', { name: /clear category filter/i }));
+      expect(categoryFilter).toHaveTextContent(/all categories/i);
 
       // Quick-add inline
       const quickInput = screen.getByLabelText(/quick add task/i);
@@ -219,7 +221,8 @@ describe('Workspace Views and Modals', () => {
       );
 
       expect(screen.getByRole('heading', { name: /today tasks/i })).toBeInTheDocument();
-      fireEvent.click(screen.getByRole('button', { name: /personal/i }));
+      fireEvent.click(screen.getByRole('combobox', { name: /filter by category/i }));
+      fireEvent.click(screen.getByRole('option', { name: /personal/i }));
       expect(screen.getAllByText(/submit vehicle registration renewal/i).length).toBeGreaterThan(0);
     });
 
