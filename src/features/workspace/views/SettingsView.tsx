@@ -12,6 +12,8 @@ import {
   Tag,
   Plus,
   Trash2,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import { Button, Badge, Input } from '../../../components/ui';
 import {
@@ -413,80 +415,100 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </p>
               </div>
 
-              {/* Theme Option Cards */}
-              <div className="space-y-3.5">
-                {ACCENTS.map((accent) => {
-                  const isSelected = activeAccent === accent.id;
+              {/* Theme Option Groups: Light & Dark */}
+              <div className="space-y-6">
+                {([
+                  { mode: 'Light' as const, label: 'Light Themes', Icon: Sun, desc: 'Bright, airy surfaces for daytime focus.' },
+                  { mode: 'Dark' as const, label: 'Dark Themes', Icon: Moon, desc: 'Low-glare surfaces for comfortable evening focus.' },
+                ]).map(({ mode, label, Icon, desc }) => {
+                  const group = ACCENTS.filter((accent) => accent.mode === mode);
                   return (
-                    <div
-                      key={accent.id}
-                      role="button"
-                      tabIndex={0}
-                      aria-pressed={isSelected}
-                      onClick={() => handleSelectAccent(accent.id)}
-                      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && handleSelectAccent(accent.id)}
-                      className={`p-4 sm:p-5 rounded-2xl border bg-[var(--surface)] cursor-pointer transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
-                        isSelected
-                          ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/30 bg-[var(--accent-soft)]/20 shadow-xs'
-                          : 'border-[var(--line)] hover:border-[var(--line-strong)] hover:bg-[var(--canvas)]/50 hover:shadow-2xs'
-                      }`}
-                      data-testid={`accent-card-${accent.id}`}
-                    >
-                      {/* Left: Swatch Icon & Details */}
-                      <div className="flex items-center gap-3.5 min-w-0">
-                        <span
-                          className="w-11 h-11 rounded-xl border border-black/10 shrink-0 shadow-2xs flex items-center justify-center transition-transform"
-                          style={{ backgroundColor: accent.hex }}
-                        >
-                          {isSelected && <Check className="w-5 h-5 text-[var(--accent-ink)]" />}
-                        </span>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-bold text-base text-[var(--ink)]">{accent.name}</span>
-                            <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[var(--rail)] border border-[var(--line)] text-[var(--muted)]">
-                              {accent.mode}
-                            </span>
-                          </div>
-                          <p className="text-xs sm:text-sm text-[var(--muted)] mt-1 leading-relaxed">
-                            {accent.desc}
-                          </p>
+                    <div key={mode} className="space-y-3" data-testid={`theme-group-${mode.toLowerCase()}`}>
+                      <div className="flex items-center justify-between gap-2 pb-1 border-b border-[var(--line)]">
+                        <div className="flex items-center gap-2">
+                          <Icon className="w-4 h-4 text-[var(--muted)]" aria-hidden="true" />
+                          <h3 className="text-sm font-bold text-[var(--ink)]">{label}</h3>
+                          <span className="text-[11px] text-[var(--faint)] hidden sm:inline">
+                            {desc}
+                          </span>
                         </div>
+                        <span className="text-[11px] font-mono text-[var(--faint)] shrink-0">
+                          {group.length} {group.length === 1 ? 'theme' : 'themes'}
+                        </span>
                       </div>
 
-                      {/* Right: Full 4-tone Color World Preview & Action Badge */}
-                      <div className="flex items-center gap-3 shrink-0 self-end sm:self-center">
-                        <div className="flex items-center gap-1 px-2 py-1 rounded-xl bg-[var(--canvas)] border border-[var(--line)]">
-                          <span
-                            className="w-5 h-5 rounded-md border border-black/15"
-                            style={{ backgroundColor: accent.canvasHex }}
-                            title={`Canvas: ${accent.canvasHex}`}
-                          />
-                          <span
-                            className="w-5 h-5 rounded-md border border-black/15"
-                            style={{ backgroundColor: accent.surfaceHex }}
-                            title={`Card: ${accent.surfaceHex}`}
-                          />
-                          <span
-                            className="w-5 h-5 rounded-md border border-black/15"
-                            style={{ backgroundColor: accent.bgHex }}
-                            title={`Hero: ${accent.bgHex}`}
-                          />
-                          <span
-                            className="w-5 h-5 rounded-md border border-black/15"
-                            style={{ backgroundColor: accent.hex }}
-                            title={`Accent: ${accent.hex}`}
-                          />
-                        </div>
+                      <div className="space-y-3">
+                        {group.map((accent) => {
+                          const isSelected = activeAccent === accent.id;
+                          return (
+                            <div
+                              key={accent.id}
+                              role="button"
+                              tabIndex={0}
+                              aria-pressed={isSelected}
+                              onClick={() => handleSelectAccent(accent.id)}
+                              onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && handleSelectAccent(accent.id)}
+                              className={`p-4 sm:p-5 rounded-2xl border bg-[var(--surface)] cursor-pointer transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+                                isSelected
+                                  ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/30 bg-[var(--accent-soft)]/20 shadow-xs'
+                                  : 'border-[var(--line)] hover:border-[var(--line-strong)] hover:bg-[var(--canvas)]/50 hover:shadow-2xs'
+                              }`}
+                              data-testid={`accent-card-${accent.id}`}
+                            >
+                              {/* Left: Swatch Icon & Details */}
+                              <div className="flex items-center gap-3.5 min-w-0">
+                                <span
+                                  className="w-11 h-11 rounded-xl border border-black/10 shrink-0 shadow-2xs flex items-center justify-center transition-transform"
+                                  style={{ backgroundColor: accent.hex }}
+                                >
+                                  {isSelected && <Check className="w-5 h-5 text-[var(--accent-ink)]" />}
+                                </span>
+                                <div className="min-w-0">
+                                  <span className="font-bold text-base text-[var(--ink)]">{accent.name}</span>
+                                  <p className="text-xs sm:text-sm text-[var(--muted)] mt-1 leading-relaxed">
+                                    {accent.desc}
+                                  </p>
+                                </div>
+                              </div>
 
-                        {isSelected ? (
-                          <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--accent)] bg-[var(--accent-soft)] px-3 py-1.5 rounded-full border border-[var(--accent)]/30 shadow-2xs shrink-0">
-                            <Check className="w-4 h-4" /> Active
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center text-xs font-semibold text-[var(--muted)] px-3.5 py-1.5 rounded-full border border-[var(--line)] hover:border-[var(--ink)]/30 hover:text-[var(--ink)] transition-colors shrink-0">
-                            Select
-                          </span>
-                        )}
+                              {/* Right: Full 4-tone Color World Preview & Action Badge */}
+                              <div className="flex items-center gap-3 shrink-0 self-end sm:self-center">
+                                <div className="flex items-center gap-1 px-2 py-1 rounded-xl bg-[var(--canvas)] border border-[var(--line)]">
+                                  <span
+                                    className="w-5 h-5 rounded-md border border-black/15"
+                                    style={{ backgroundColor: accent.canvasHex }}
+                                    title={`Canvas: ${accent.canvasHex}`}
+                                  />
+                                  <span
+                                    className="w-5 h-5 rounded-md border border-black/15"
+                                    style={{ backgroundColor: accent.surfaceHex }}
+                                    title={`Card: ${accent.surfaceHex}`}
+                                  />
+                                  <span
+                                    className="w-5 h-5 rounded-md border border-black/15"
+                                    style={{ backgroundColor: accent.bgHex }}
+                                    title={`Hero: ${accent.bgHex}`}
+                                  />
+                                  <span
+                                    className="w-5 h-5 rounded-md border border-black/15"
+                                    style={{ backgroundColor: accent.hex }}
+                                    title={`Accent: ${accent.hex}`}
+                                  />
+                                </div>
+
+                                {isSelected ? (
+                                  <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--accent)] bg-[var(--accent-soft)] px-3 py-1.5 rounded-full border border-[var(--accent)]/30 shadow-2xs shrink-0">
+                                    <Check className="w-4 h-4" /> Active
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center text-xs font-semibold text-[var(--muted)] px-3.5 py-1.5 rounded-full border border-[var(--line)] hover:border-[var(--ink)]/30 hover:text-[var(--ink)] transition-colors shrink-0">
+                                    Select
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
                   );

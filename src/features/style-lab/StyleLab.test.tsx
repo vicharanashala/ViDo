@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { BrowserRouter } from 'react-router-dom';
 import { StyleLab } from './StyleLab';
 
 describe('StyleLab', () => {
-  it('renders title and Momentum accent options', () => {
+  it('renders title and Momentum accent options grouped by light and dark', () => {
     render(
       <BrowserRouter>
         <StyleLab />
@@ -12,11 +12,15 @@ describe('StyleLab', () => {
     );
 
     expect(screen.getByRole('heading', { name: /ViDo Theme & Accent Lab/i })).toBeInTheDocument();
-    expect(screen.getByText('Chartreuse Sage')).toBeInTheDocument();
-    expect(screen.getByText('Midnight Lavender')).toBeInTheDocument();
-    expect(screen.getByText('Terracotta Linen')).toBeInTheDocument();
-    expect(screen.getByText('Coastal Mist')).toBeInTheDocument();
-    expect(screen.getByText('Forest Night')).toBeInTheDocument();
+    const lightGroup = screen.getByTestId('theme-group-light');
+    const darkGroup = screen.getByTestId('theme-group-dark');
+    expect(within(lightGroup).getByRole('heading', { name: /light themes/i })).toBeInTheDocument();
+    expect(within(darkGroup).getByRole('heading', { name: /dark themes/i })).toBeInTheDocument();
+    expect(within(lightGroup).getByText('Chartreuse Sage')).toBeInTheDocument();
+    expect(within(lightGroup).getByText('Midnight Lavender')).toBeInTheDocument();
+    expect(within(lightGroup).getByText('Terracotta Linen')).toBeInTheDocument();
+    expect(within(lightGroup).getByText('Coastal Mist')).toBeInTheDocument();
+    expect(within(darkGroup).getByText('Forest Night')).toBeInTheDocument();
   });
 
   it('switches active accent theme on selection and persists it', () => {

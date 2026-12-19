@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, Badge, Card, Input } from '../../components/ui';
-import { CheckCircle2, Clock, AlertCircle, ArrowLeft, ChevronRight } from 'lucide-react';
+import { CheckCircle2, Clock, AlertCircle, ArrowLeft, ChevronRight, Sun, Moon } from 'lucide-react';
 
 export type AccentCandidate = 'blue' | 'indigo' | 'green' | 'ocean' | 'obsidian';
 
@@ -10,6 +10,7 @@ const VALID_ACCENT_IDS = new Set<AccentCandidate>(['blue', 'indigo', 'green', 'o
 export const ACCENTS: {
   id: AccentCandidate;
   name: string;
+  mode: 'Light' | 'Dark';
   hex: string;
   bgHex: string;
   canvasHex: string;
@@ -19,6 +20,7 @@ export const ACCENTS: {
   {
     id: 'blue',
     name: 'Chartreuse Sage',
+    mode: 'Light',
     hex: '#cef66c',
     bgHex: '#dff2b1',
     canvasHex: '#f7f8f2',
@@ -28,6 +30,7 @@ export const ACCENTS: {
   {
     id: 'indigo',
     name: 'Midnight Lavender',
+    mode: 'Light',
     hex: '#cfc6ff',
     bgHex: '#dfd9fe',
     canvasHex: '#f1eff8',
@@ -37,6 +40,7 @@ export const ACCENTS: {
   {
     id: 'green',
     name: 'Terracotta Linen',
+    mode: 'Light',
     hex: '#ffc799',
     bgHex: '#f9e1ca',
     canvasHex: '#f8f2e9',
@@ -46,6 +50,7 @@ export const ACCENTS: {
   {
     id: 'ocean',
     name: 'Coastal Mist',
+    mode: 'Light',
     hex: '#92eae1',
     bgHex: '#d0f2ee',
     canvasHex: '#edf5f5',
@@ -55,6 +60,7 @@ export const ACCENTS: {
   {
     id: 'obsidian',
     name: 'Forest Night',
+    mode: 'Dark',
     hex: '#c8f366',
     bgHex: '#202e1a',
     canvasHex: '#111510',
@@ -120,43 +126,62 @@ export const StyleLab: React.FC = () => {
           </div>
         </div>
 
-        <section className="space-y-3">
+        <section className="space-y-5">
           <h2 className="font-display text-base font-semibold flex items-center gap-2">
             <span>Accent Palette</span>
             <Badge variant="accent" size="sm">Theme Switcher</Badge>
           </h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-            {ACCENTS.map((accent) => {
-              const isSelected = activeAccent === accent.id;
-              return (
-                <button
-                  key={accent.id}
-                  type="button"
-                  aria-pressed={isSelected}
-                  onClick={() => setActiveAccent(accent.id)}
-                  className={`text-left p-4 rounded-xl border bg-[var(--surface)] cursor-pointer transition-all ${
-                    isSelected
-                      ? 'border-[var(--accent)] ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--canvas)]'
-                      : 'border-[var(--line)] hover:border-[var(--line-strong)]'
-                  }`}
-                  data-testid={`accent-card-${accent.id}`}
-                >
-                  <div className="flex items-center justify-between mb-2.5">
-                    <span className="font-semibold text-sm text-[var(--ink)]">{accent.name}</span>
-                    <span
-                      className="w-5 h-5 rounded-full border border-black/15"
-                      style={{ backgroundColor: accent.hex }}
-                    />
+          {([
+            { mode: 'Light' as const, label: 'Light Themes', Icon: Sun },
+            { mode: 'Dark' as const, label: 'Dark Themes', Icon: Moon },
+          ]).map(({ mode, label, Icon }) => {
+            const group = ACCENTS.filter((accent) => accent.mode === mode);
+            return (
+              <div key={mode} className="space-y-3" data-testid={`theme-group-${mode.toLowerCase()}`}>
+                <div className="flex items-center justify-between gap-2 pb-1 border-b border-[var(--line)]">
+                  <div className="flex items-center gap-2">
+                    <Icon className="w-4 h-4 text-[var(--muted)]" aria-hidden="true" />
+                    <h3 className="text-sm font-semibold text-[var(--ink)]">{label}</h3>
                   </div>
-                  <p className="text-xs text-[var(--muted)] mb-3 leading-relaxed">{accent.desc}</p>
-                  <div className="flex items-center justify-between text-xs font-mono text-[var(--faint)] border-t border-[var(--line)] pt-2">
-                    <span>{accent.hex}</span>
-                    <span className="text-[10px] uppercase font-bold">{isSelected ? 'Active' : 'Select'}</span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+                  <span className="text-[11px] font-mono text-[var(--faint)]">
+                    {group.length} {group.length === 1 ? 'theme' : 'themes'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                  {group.map((accent) => {
+                    const isSelected = activeAccent === accent.id;
+                    return (
+                      <button
+                        key={accent.id}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => setActiveAccent(accent.id)}
+                        className={`text-left p-4 rounded-xl border bg-[var(--surface)] cursor-pointer transition-all ${
+                          isSelected
+                            ? 'border-[var(--accent)] ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--canvas)]'
+                            : 'border-[var(--line)] hover:border-[var(--line-strong)]'
+                        }`}
+                        data-testid={`accent-card-${accent.id}`}
+                      >
+                        <div className="flex items-center justify-between mb-2.5">
+                          <span className="font-semibold text-sm text-[var(--ink)]">{accent.name}</span>
+                          <span
+                            className="w-5 h-5 rounded-full border border-black/15"
+                            style={{ backgroundColor: accent.hex }}
+                          />
+                        </div>
+                        <p className="text-xs text-[var(--muted)] mb-3 leading-relaxed">{accent.desc}</p>
+                        <div className="flex items-center justify-between text-xs font-mono text-[var(--faint)] border-t border-[var(--line)] pt-2">
+                          <span>{accent.hex}</span>
+                          <span className="text-[10px] uppercase font-bold">{isSelected ? 'Active' : 'Select'}</span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
         </section>
 
         <section className="space-y-3">
