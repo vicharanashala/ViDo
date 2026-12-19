@@ -87,6 +87,12 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
   const workspaceItems = [
     { to: basePath, end: true, label: 'Dashboard', icon: LayoutDashboard },
     {
+      to: `${basePath}/tasks`,
+      label: 'All Tasks',
+      icon: CheckSquare,
+      count: counts.total,
+    },
+    {
       to: `${basePath}/today`,
       label: 'Today',
       icon: Sun,
@@ -94,12 +100,6 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
       highlightCount: counts.today > 0,
     },
     { to: `${basePath}/upcoming`, label: 'Upcoming', icon: CalendarDays, count: counts.upcoming },
-    {
-      to: `${basePath}/tasks`,
-      label: 'All Tasks',
-      icon: CheckSquare,
-      count: counts.total,
-    },
     {
       to: `${basePath}/needs-attention`,
       label: 'Needs Attention',

@@ -27,10 +27,15 @@ describe('WorkspaceSidebar', () => {
     );
 
     expect(screen.getByText('Demo User')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /dashboard/i })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /today/i })).toBeInTheDocument();
+    const dashboardLink = screen.getByRole('link', { name: /dashboard/i });
+    const allTasksLink = screen.getByRole('link', { name: /all tasks/i });
+    const todayLink = screen.getByRole('link', { name: /today/i });
+    expect(dashboardLink).toBeInTheDocument();
+    expect(allTasksLink).toBeInTheDocument();
+    expect(todayLink).toBeInTheDocument();
+    expect(dashboardLink.compareDocumentPosition(allTasksLink) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(allTasksLink.compareDocumentPosition(todayLink) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole('link', { name: /upcoming/i })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /all tasks/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /needs attention/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /completed/i })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /archived/i })).not.toBeInTheDocument();
