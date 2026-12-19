@@ -376,242 +376,517 @@ export const HomeView: React.FC<HomeViewProps> = ({
     );
   };
 
+  const isTasksWorkbench = initialTab === 'tasks';
+
+  const categoryFilterControl = (
+    <div className="flex items-center gap-1.5">
+      <div className="w-[185px]">
+        <Select
+          id="home-category-filter"
+          ariaLabel="Filter by category"
+          size="sm"
+          value={selectedCategory}
+          onChange={setSelectedCategory}
+          leadingIcon={<Tag className="w-3.5 h-3.5" aria-hidden="true" />}
+          searchable={categories.length > 5}
+          searchPlaceholder="Search categories..."
+          options={[
+            {
+              value: 'all',
+              label: 'All categories',
+              suffix: `${nonArchived.length}`,
+            },
+            ...categories.map((cat) => {
+              const count = nonArchived.filter((t) => {
+                const tc = t.category.toLowerCase();
+                return tc === cat.id.toLowerCase() || tc === cat.name.toLowerCase();
+              }).length;
+              return {
+                value: cat.id,
+                label: cat.name,
+                dotColor: cat.color || getCategoryDotColor(cat.name),
+                suffix: `${count}`,
+              };
+            }),
+          ]}
+        />
+      </div>
+      {selectedCategory !== 'all' && (
+        <button
+          type="button"
+          onClick={() => setSelectedCategory('all')}
+          aria-label="Clear category filter"
+          title="Clear category filter"
+          className="p-1.5 rounded-lg border border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer shrink-0"
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+      )}
+    </div>
+  );
+
+  const taskTabsBar = (
+    <div
+      role="tablist"
+      aria-label="Filter tasks by status"
+      className="inline-flex flex-wrap items-center gap-1 p-1 rounded-[12px] bg-[var(--pill-track)]"
+    >
+      {statusTabs.map((tab) => {
+        const active = !selectedDateStr && statusFilter === tab.id;
+        return (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => {
+              setSelectedDateStr(null);
+              setStatusFilter(tab.id);
+            }}
+            className={`px-3 py-1.5 rounded-[9px] text-[13px] font-semibold transition-all cursor-pointer ${
+              active
+                ? 'bg-[var(--surface)] text-[var(--ink)] border border-[var(--line)] shadow-[0_2px_3px_rgba(0,0,0,0.04)]'
+                : 'text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] border border-transparent'
+            }`}
+          >
+            {tab.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const sortButton = (
+    <button
+      type="button"
+      onClick={cycleSort}
+      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[9px] text-[13px] font-semibold bg-[var(--surface)] border border-[var(--line)] text-[var(--muted)] hover:border-[var(--line-strong)] hover:text-[var(--ink)] cursor-pointer"
+    >
+      <ArrowUpDown className="w-3.5 h-3.5" />
+      <span>
+        {sortMode === 'default'
+          ? 'Sort'
+          : sortMode === 'alpha'
+            ? 'A–Z'
+            : 'Priority'}
+      </span>
+    </button>
+  );
+
+  const getCategoryDisplayName = (raw: string) => {
+    const match = categories.find(
+      (c) =>
+        c.id.toLowerCase() === raw.toLowerCase() ||
+        c.name.toLowerCase() === raw.toLowerCase()
+    );
+    return match ? match.name : raw;
+  };
+
   return (
     <div className="flex-1 bg-[var(--canvas)]">
-      <div className="max-w-[1280px] mx-auto px-5 sm:px-9 py-7 sm:py-9">
-        {/* Greeting Row (Momentum .greeting) */}
-        <div className="flex items-start justify-between gap-6 mb-7">
-          <div className="min-w-0">
-            <p className="text-[12px] sm:text-[13px] font-bold uppercase tracking-[1px] text-[var(--muted)]">
-              {dateEyebrow}
-            </p>
-            <h1 className="font-display font-extrabold text-[clamp(30px,3.5vw,42px)] leading-[1.12] tracking-[-1.8px] text-[var(--ink)] mt-1">
-              {initialTab === 'tasks' ? 'All your tasks' : 'Make today count'}
-              <span className="text-[var(--dot-olive)]">.</span>
-            </h1>
-            <p className="text-[14.5px] text-[var(--muted)] mt-1.5">
-              {todayActiveCount > 0
-                ? `${todayActiveCount} active ${todayActiveCount === 1 ? 'task' : 'tasks'} queued for today · ${dashboard.needsAttention.totalCount} needing attention.`
-                : 'A clean slate — plan what matters most today.'}
-            </p>
-          </div>
-          <span
-            aria-hidden="true"
-            className="hidden sm:inline-block text-[46px] leading-none text-[var(--star-tint)] select-none shrink-0 mt-1"
-          >
-            ✳
-          </span>
-        </div>
-
-        {/* 2-Column Momentum Grid: Primary Column + 290px Right Rail */}
-        <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_290px] gap-6 items-start">
-          {/* LEFT PRIMARY COLUMN */}
-          <div className="min-w-0 space-y-7">
-            {/* Hero Daily Progress Card (Dashboard mode) */}
-            {initialTab !== 'tasks' && !selectedDateStr && (
-              <section
-                aria-label="Daily progress summary"
-                className="relative overflow-hidden rounded-[19px] bg-[var(--hero)] px-7 py-6 sm:px-8 sm:py-7 flex flex-col sm:flex-row sm:items-center justify-between gap-6"
+      {isTasksWorkbench ? (
+        /* ---------- ALL TASKS: Full-Width Backlog Workbench ---------- */
+        <div className="max-w-[1360px] mx-auto px-5 sm:px-8 py-6 sm:py-7 space-y-5">
+          {/* Compact Workbench Header */}
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-[11px] font-bold uppercase tracking-[1.2px] text-[var(--faint)]">
+                Task Backlog
+              </p>
+              <h1 className="font-display font-extrabold text-[28px] sm:text-[32px] leading-[1.15] tracking-[-1px] text-[var(--ink)] mt-0.5">
+                All your tasks
+                <span className="text-[var(--dot-olive)]">.</span>
+              </h1>
+              <p className="text-[13.5px] text-[var(--muted)] mt-1 tabular-nums">
+                {counts.all} total · {counts.today} due today · {counts.needsAttention} overdue · {counts.completed} completed
+              </p>
+            </div>
+            {onNewTaskClick && (
+              <button
+                type="button"
+                onClick={onNewTaskClick}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] text-[13.5px] font-bold bg-[var(--lime)] text-[var(--lime-ink)] hover:bg-[var(--lime-hover)] transition-colors cursor-pointer shrink-0"
               >
-                <div className="space-y-3 max-w-md relative z-10">
-                  <div className="inline-flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-[1.5px] text-[var(--hero-body)]">
-                    <span className="w-2 h-2 rounded-full bg-[var(--dot-olive)]" aria-hidden="true" />
-                    Daily Progress
-                  </div>
-                  <div>
-                    <h2 className="font-display font-bold text-[26px] sm:text-[28px] leading-[1.12] tracking-[-1px] text-[var(--hero-ink)]">
-                      {heroHeadline}
-                    </h2>
-                    <p className="text-[14px] text-[var(--hero-body)] mt-1.5">
-                      Steady focus beats rushing. Log checkpoints as you move.
-                    </p>
-                  </div>
-                  <div className="pt-1 space-y-1.5">
-                    <div className="flex items-center justify-between text-[12px] font-semibold text-[var(--hero-ink)] tabular-nums">
-                      <span>
-                        {todayDoneCount} of {todayTotalCount} tasks complete
-                      </span>
-                      <span>{completionPct}%</span>
-                    </div>
-                    <div className="w-full h-2 rounded-[8px] bg-[var(--ring-track)] overflow-hidden">
-                      <div
-                        className="h-full rounded-[8px] bg-[var(--accent)] transition-[width] duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)]"
-                        style={{ width: `${completionPct}%` }}
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Conic-Gradient Progress Ring with Orbit Rings */}
-                <div className="relative flex items-center justify-center shrink-0 self-center sm:self-auto w-[170px] h-[170px]">
-                  <span
-                    className="w-[166px] h-[166px] rounded-full border border-[var(--ring-orbit)] absolute pointer-events-none"
-                    aria-hidden="true"
-                  />
-                  <span
-                    className="w-[196px] h-[196px] rounded-full border border-[var(--ring-orbit)]/55 absolute pointer-events-none hidden sm:block"
-                    aria-hidden="true"
-                  />
-                  <span
-                    className="text-[var(--dot-olive)] text-sm absolute top-1 right-4 pointer-events-none"
-                    aria-hidden="true"
-                  >
-                    ✦
-                  </span>
-                  <span
-                    className="text-[var(--accent)] text-xs absolute bottom-2 left-3 pointer-events-none"
-                    aria-hidden="true"
-                  >
-                    ✧
-                  </span>
-                  <div
-                    className="w-[128px] h-[128px] rounded-full flex items-center justify-center shadow-[0_8px_18px_rgba(86,127,35,0.125)]"
-                    style={{
-                      background: `conic-gradient(var(--ring-fill) ${completionPct}%, var(--ring-track) 0)`,
-                    }}
-                  >
-                    <div className="w-[104px] h-[104px] rounded-full bg-[var(--ring-center)] flex flex-col items-center justify-center">
-                      <strong className="font-display font-bold text-[30px] leading-none tracking-[-1.2px] text-[var(--hero-ink)] tabular-nums">
-                        {completionPct}%
-                      </strong>
-                      <small className="text-[11px] font-semibold text-[var(--hero-body)] mt-1">
-                        done today
-                      </small>
-                    </div>
-                  </div>
-                </div>
-              </section>
+                <Plus className="w-4 h-4 stroke-[2.5]" />
+                New Task
+              </button>
             )}
+          </div>
 
-            {/* Tasks Section */}
-            <section className="space-y-4">
-              {/* Section Heading + Sort */}
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <h2 className="font-display font-bold text-[22px] tracking-[-0.6px] text-[var(--ink)]">
-                    {sectionHeading}
-                  </h2>
-                  <span className="text-[12px] font-bold tabular-nums px-2 py-0.5 rounded-[7px] bg-[var(--badge-muted)] text-[var(--muted)]">
-                    {filteredTasks.length}
-                  </span>
-                  {selectedDateStr && (
-                    <button
-                      type="button"
-                      onClick={() => setSelectedDateStr(null)}
-                      className="text-xs font-semibold text-[var(--accent)] hover:underline cursor-pointer"
-                    >
-                      Clear date
-                    </button>
-                  )}
-                </div>
+          {/* Clickable KPI Bucket Strip */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            {([
+              { id: 'all' as StatusFilter, label: 'All Tasks', value: counts.all, tone: 'var(--ink)' },
+              { id: 'today' as StatusFilter, label: 'Due Today', value: counts.today, tone: 'var(--accent)' },
+              { id: 'needsAttention' as StatusFilter, label: 'Overdue', value: counts.needsAttention, tone: 'var(--red)' },
+              { id: 'completed' as StatusFilter, label: 'Completed', value: counts.completed, tone: 'var(--green)' },
+            ]).map((stat) => {
+              const active = !selectedDateStr && statusFilter === stat.id;
+              return (
+                <button
+                  key={stat.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedDateStr(null);
+                    setStatusFilter(stat.id);
+                  }}
+                  className={`text-left px-4 py-3 rounded-[14px] bg-[var(--surface)] border transition-all cursor-pointer ${
+                    active
+                      ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/20'
+                      : 'border-[var(--line)] hover:border-[var(--line-strong)]'
+                  }`}
+                >
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--faint)]">
+                    {stat.label}
+                  </p>
+                  <p
+                    className="font-display font-extrabold text-[24px] leading-tight tabular-nums mt-1"
+                    style={{ color: stat.tone }}
+                  >
+                    {stat.value}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
 
-                <div className="flex items-center gap-2">
-                  {(searchQuery || priorityFilter !== 'all') && onClearGlobalFilters && (
-                    <button
-                      type="button"
-                      onClick={onClearGlobalFilters}
-                      className="px-2.5 py-1.5 rounded-[9px] text-xs font-semibold bg-[var(--accent-soft)] text-[var(--accent-ink)] hover:brightness-95 cursor-pointer"
-                    >
-                      Clear filters
-                    </button>
-                  )}
+          {/* Full-Width Structured Task Table Card */}
+          <section className="rounded-[19px] bg-[var(--surface)] border border-[var(--line)] overflow-hidden">
+            {/* Toolbar Header */}
+            <div className="px-4 sm:px-5 py-3.5 border-b border-[var(--line)] bg-[var(--rail)]/45 flex flex-wrap items-center justify-between gap-3">
+              {taskTabsBar}
+              <div className="flex flex-wrap items-center gap-2">
+                {categoryFilterControl}
+                {(searchQuery || priorityFilter !== 'all') && onClearGlobalFilters && (
                   <button
                     type="button"
-                    onClick={cycleSort}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[9px] text-[13px] font-semibold bg-[var(--surface)] border border-[var(--line)] text-[var(--muted)] hover:border-[var(--line-strong)] hover:text-[var(--ink)] cursor-pointer"
+                    onClick={onClearGlobalFilters}
+                    className="px-2.5 py-1.5 rounded-[9px] text-xs font-semibold bg-[var(--accent-soft)] text-[var(--accent-ink)] hover:brightness-95 cursor-pointer"
                   >
-                    <ArrowUpDown className="w-3.5 h-3.5" />
-                    <span>
-                      {sortMode === 'default'
-                        ? 'Sort'
-                        : sortMode === 'alpha'
-                          ? 'A–Z'
-                          : 'Priority'}
-                    </span>
+                    Clear filters
                   </button>
-                </div>
+                )}
+                {sortButton}
               </div>
+            </div>
 
-              {/* Filter Tabs + Category Dots */}
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div
-                  role="tablist"
-                  aria-label="Filter tasks by status"
-                  className="inline-flex flex-wrap items-center gap-1 p-1 rounded-[12px] bg-[var(--pill-track)]"
-                >
-                  {statusTabs.map((tab) => {
-                    const active = !selectedDateStr && statusFilter === tab.id;
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        onClick={() => {
-                          setSelectedDateStr(null);
-                          setStatusFilter(tab.id);
-                        }}
-                        className={`px-3 py-1.5 rounded-[9px] text-[13px] font-semibold transition-all cursor-pointer ${
-                          active
-                            ? 'bg-[var(--surface)] text-[var(--ink)] border border-[var(--line)] shadow-[0_2px_3px_rgba(0,0,0,0.04)]'
-                            : 'text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] border border-transparent'
+            {/* Table Column Header (desktop) */}
+            <div className="hidden md:grid md:grid-cols-[minmax(0,1fr)_140px_135px_96px_68px] items-center gap-3 px-5 py-2.5 border-b border-[var(--line)] bg-[var(--canvas)]/60 text-[11px] font-bold uppercase tracking-wider text-[var(--faint)]">
+              <span>Task</span>
+              <span>Category</span>
+              <span>Due</span>
+              <span>Priority</span>
+              <span className="text-right">Log</span>
+            </div>
+
+            {/* Table Rows */}
+            {filteredTasks.length === 0 ? (
+              <div className="py-14 px-6 text-center space-y-2">
+                <Inbox className="w-8 h-8 mx-auto text-[var(--faint)]" />
+                <p className="text-sm font-semibold text-[var(--ink)]">
+                  No tasks match these filters.
+                </p>
+                <p className="text-xs text-[var(--muted)]">
+                  Switch buckets, clear filters, or add a new task below.
+                </p>
+              </div>
+            ) : (
+              <div className="divide-y divide-[var(--line)]">
+                {filteredTasks.map((task) => {
+                  const isCompleted = task.state === 'completed';
+                  const overdue = isOverdue(task);
+                  const isSelected = inspectorOpen && selectedTask?.id === task.id;
+                  const logCount = task.checkpoints?.length ?? 0;
+                  return (
+                    <div
+                      key={task.id}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`Select task: ${task.title}`}
+                      onClick={() => {
+                        setSelectedTaskId(task.id);
+                        setInspectorOpen(true);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setSelectedTaskId(task.id);
+                          setInspectorOpen(true);
+                        }
+                      }}
+                      className={`group grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_140px_135px_96px_68px] items-center gap-2 md:gap-3 px-4 sm:px-5 py-3 transition-colors cursor-pointer ${
+                        isSelected
+                          ? 'bg-[var(--accent-soft)]/50'
+                          : 'hover:bg-[var(--surface-hover)]'
+                      }`}
+                    >
+                      {/* Task Title + Checkbox */}
+                      <div className="flex items-center gap-3 min-w-0">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onToggleTask?.(task);
+                          }}
+                          onKeyDown={(e) => e.stopPropagation()}
+                          aria-label={
+                            isCompleted
+                              ? `Mark "${task.title}" as active`
+                              : `Mark "${task.title}" as completed`
+                          }
+                          aria-pressed={isCompleted}
+                          className={`w-[21px] h-[21px] rounded-[6px] shrink-0 flex items-center justify-center transition-all cursor-pointer ${
+                            isCompleted
+                              ? 'bg-[var(--done-fill)] text-[var(--lime-ink)]'
+                              : 'border-[1.6px] border-[var(--line-strong)] hover:border-[var(--ring-fill)] hover:bg-[var(--ring-center)]'
+                          }`}
+                        >
+                          {isCompleted && <Check className="w-3 h-3 stroke-[3]" />}
+                        </button>
+                        <div className="min-w-0 flex-1">
+                          <div
+                            className={`text-[14px] font-semibold leading-snug truncate ${
+                              isCompleted
+                                ? 'line-through text-[var(--faint)]'
+                                : 'text-[var(--ink)]'
+                            }`}
+                          >
+                            {task.title}
+                          </div>
+                          {task.description && (
+                            <p className="text-[12px] text-[var(--faint)] truncate hidden md:block">
+                              {task.description}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Category */}
+                      <div className="flex items-center gap-1.5 text-[12.5px] text-[var(--muted)] pl-[33px] md:pl-0 capitalize truncate">
+                        <span
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: getCategoryDotColor(task.category) }}
+                          aria-hidden="true"
+                        />
+                        <span className="truncate">{getCategoryDisplayName(task.category)}</span>
+                      </div>
+
+                      {/* Due Date */}
+                      <div
+                        className={`text-[12.5px] tabular-nums pl-[33px] md:pl-0 ${
+                          overdue && !isCompleted
+                            ? 'text-[var(--red)] font-semibold'
+                            : 'text-[var(--muted)]'
                         }`}
                       >
-                        {tab.label}
+                        {formatShortDate(task.dueDate)}
+                        {task.dueTime ? ` · ${task.dueTime}` : ''}
+                      </div>
+
+                      {/* Priority */}
+                      <div className="pl-[33px] md:pl-0">
+                        {task.priority === 'high' ? (
+                          <span className="text-[11px] font-bold px-2 py-0.5 rounded-[6px] bg-[var(--amber-soft)] text-[var(--amber)]">
+                            High
+                          </span>
+                        ) : task.priority === 'medium' ? (
+                          <span className="text-[11px] font-bold px-2 py-0.5 rounded-[6px] bg-[var(--accent-soft)] text-[var(--accent-ink)]">
+                            Medium
+                          </span>
+                        ) : task.priority === 'low' ? (
+                          <span className="text-[11px] font-bold px-2 py-0.5 rounded-[6px] bg-[var(--green-soft)] text-[var(--green)]">
+                            Low
+                          </span>
+                        ) : (
+                          <span className="text-xs text-[var(--faint)]">—</span>
+                        )}
+                      </div>
+
+                      {/* Log Count */}
+                      <div className="hidden md:flex items-center justify-end gap-1 text-[12px] text-[var(--faint)] tabular-nums">
+                        <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>{logCount}</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Quick-Add Footer */}
+            {onCreateTask && statusFilter !== 'completed' && (
+              <form
+                onSubmit={handleQuickAdd}
+                className="flex items-center gap-2.5 px-4 sm:px-5 py-3 border-t border-[var(--line)] bg-[var(--canvas)]/45"
+              >
+                <Plus className="w-4 h-4 text-[var(--faint)] shrink-0" />
+                <input
+                  type="text"
+                  value={quickTitle}
+                  onChange={(e) => setQuickTitle(e.target.value)}
+                  placeholder="Quick add a task to your backlog..."
+                  aria-label="Quick add task"
+                  className="flex-1 min-w-0 bg-transparent text-[13.5px] text-[var(--ink)] placeholder-[var(--faint)] focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={!quickTitle.trim()}
+                  className="px-3 py-1 rounded-[8px] text-[12.5px] font-bold bg-[var(--lime)] text-[var(--lime-ink)] hover:bg-[var(--lime-hover)] disabled:opacity-40 cursor-pointer transition-colors"
+                >
+                  Add
+                </button>
+              </form>
+            )}
+          </section>
+        </div>
+      ) : (
+        /* ---------- DASHBOARD: Daily Focus Overview ---------- */
+        <div className="max-w-[1280px] mx-auto px-5 sm:px-9 py-7 sm:py-9">
+          {/* Greeting Row (Momentum .greeting) */}
+          <div className="flex items-start justify-between gap-6 mb-7">
+            <div className="min-w-0">
+              <p className="text-[12px] sm:text-[13px] font-bold uppercase tracking-[1px] text-[var(--muted)]">
+                {dateEyebrow}
+              </p>
+              <h1 className="font-display font-extrabold text-[clamp(30px,3.5vw,42px)] leading-[1.12] tracking-[-1.8px] text-[var(--ink)] mt-1">
+                Make today count
+                <span className="text-[var(--dot-olive)]">.</span>
+              </h1>
+              <p className="text-[14.5px] text-[var(--muted)] mt-1.5">
+                {todayActiveCount > 0
+                  ? `${todayActiveCount} active ${todayActiveCount === 1 ? 'task' : 'tasks'} queued for today · ${dashboard.needsAttention.totalCount} needing attention.`
+                  : 'A clean slate — plan what matters most today.'}
+              </p>
+            </div>
+            <span
+              aria-hidden="true"
+              className="hidden sm:inline-block text-[46px] leading-none text-[var(--star-tint)] select-none shrink-0 mt-1"
+            >
+              ✳
+            </span>
+          </div>
+
+          {/* 2-Column Momentum Grid: Primary Column + 290px Right Rail */}
+          <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_290px] gap-6 items-start">
+            {/* LEFT PRIMARY COLUMN */}
+            <div className="min-w-0 space-y-7">
+              {/* Hero Daily Progress Card */}
+              {!selectedDateStr && (
+                <section
+                  aria-label="Daily progress summary"
+                  className="relative overflow-hidden rounded-[19px] bg-[var(--hero)] px-7 py-6 sm:px-8 sm:py-7 flex flex-col sm:flex-row sm:items-center justify-between gap-6"
+                >
+                  <div className="space-y-3 max-w-md relative z-10">
+                    <div className="inline-flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-[1.5px] text-[var(--hero-body)]">
+                      <span className="w-2 h-2 rounded-full bg-[var(--dot-olive)]" aria-hidden="true" />
+                      Daily Progress
+                    </div>
+                    <div>
+                      <h2 className="font-display font-bold text-[26px] sm:text-[28px] leading-[1.12] tracking-[-1px] text-[var(--hero-ink)]">
+                        {heroHeadline}
+                      </h2>
+                      <p className="text-[14px] text-[var(--hero-body)] mt-1.5">
+                        Steady focus beats rushing. Log checkpoints as you move.
+                      </p>
+                    </div>
+                    <div className="pt-1 space-y-1.5">
+                      <div className="flex items-center justify-between text-[12px] font-semibold text-[var(--hero-ink)] tabular-nums">
+                        <span>
+                          {todayDoneCount} of {todayTotalCount} tasks complete
+                        </span>
+                        <span>{completionPct}%</span>
+                      </div>
+                      <div className="w-full h-2 rounded-[8px] bg-[var(--ring-track)] overflow-hidden">
+                        <div
+                          className="h-full rounded-[8px] bg-[var(--accent)] transition-[width] duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)]"
+                          style={{ width: `${completionPct}%` }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Conic-Gradient Progress Ring with Orbit Rings */}
+                  <div className="relative flex items-center justify-center shrink-0 self-center sm:self-auto w-[170px] h-[170px]">
+                    <span
+                      className="w-[166px] h-[166px] rounded-full border border-[var(--ring-orbit)] absolute pointer-events-none"
+                      aria-hidden="true"
+                    />
+                    <span
+                      className="w-[196px] h-[196px] rounded-full border border-[var(--ring-orbit)]/55 absolute pointer-events-none hidden sm:block"
+                      aria-hidden="true"
+                    />
+                    <span
+                      className="text-[var(--dot-olive)] text-sm absolute top-1 right-4 pointer-events-none"
+                      aria-hidden="true"
+                    >
+                      ✦
+                    </span>
+                    <span
+                      className="text-[var(--accent)] text-xs absolute bottom-2 left-3 pointer-events-none"
+                      aria-hidden="true"
+                    >
+                      ✧
+                    </span>
+                    <div
+                      className="w-[128px] h-[128px] rounded-full flex items-center justify-center shadow-[0_8px_18px_rgba(86,127,35,0.125)]"
+                      style={{
+                        background: `conic-gradient(var(--ring-fill) ${completionPct}%, var(--ring-track) 0)`,
+                      }}
+                    >
+                      <div className="w-[104px] h-[104px] rounded-full bg-[var(--ring-center)] flex flex-col items-center justify-center">
+                        <strong className="font-display font-bold text-[30px] leading-none tracking-[-1.2px] text-[var(--hero-ink)] tabular-nums">
+                          {completionPct}%
+                        </strong>
+                        <small className="text-[11px] font-semibold text-[var(--hero-body)] mt-1">
+                          done today
+                        </small>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+              )}
+
+              {/* Tasks Section */}
+              <section className="space-y-4">
+                {/* Section Heading + Sort */}
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <h2 className="font-display font-bold text-[22px] tracking-[-0.6px] text-[var(--ink)]">
+                      {sectionHeading}
+                    </h2>
+                    <span className="text-[12px] font-bold tabular-nums px-2 py-0.5 rounded-[7px] bg-[var(--badge-muted)] text-[var(--muted)]">
+                      {filteredTasks.length}
+                    </span>
+                    {selectedDateStr && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedDateStr(null)}
+                        className="text-xs font-semibold text-[var(--accent)] hover:underline cursor-pointer"
+                      >
+                        Clear date
                       </button>
-                    );
-                  })}
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    {(searchQuery || priorityFilter !== 'all') && onClearGlobalFilters && (
+                      <button
+                        type="button"
+                        onClick={onClearGlobalFilters}
+                        className="px-2.5 py-1.5 rounded-[9px] text-xs font-semibold bg-[var(--accent-soft)] text-[var(--accent-ink)] hover:brightness-95 cursor-pointer"
+                      >
+                        Clear filters
+                      </button>
+                    )}
+                    {sortButton}
+                  </div>
                 </div>
 
-                {/* Category Filter Dropdown */}
-                <div className="flex items-center gap-1.5">
-                  <div className="w-[185px]">
-                    <Select
-                      id="home-category-filter"
-                      ariaLabel="Filter by category"
-                      size="sm"
-                      value={selectedCategory}
-                      onChange={setSelectedCategory}
-                      leadingIcon={<Tag className="w-3.5 h-3.5" aria-hidden="true" />}
-                      searchable={categories.length > 5}
-                      searchPlaceholder="Search categories..."
-                      options={[
-                        {
-                          value: 'all',
-                          label: 'All categories',
-                          suffix: `${nonArchived.length}`,
-                        },
-                        ...categories.map((cat) => {
-                          const count = nonArchived.filter((t) => {
-                            const tc = t.category.toLowerCase();
-                            return (
-                              tc === cat.id.toLowerCase() ||
-                              tc === cat.name.toLowerCase()
-                            );
-                          }).length;
-                          return {
-                            value: cat.id,
-                            label: cat.name,
-                            dotColor: cat.color || getCategoryDotColor(cat.name),
-                            suffix: `${count}`,
-                          };
-                        }),
-                      ]}
-                    />
-                  </div>
-                  {selectedCategory !== 'all' && (
-                    <button
-                      type="button"
-                      onClick={() => setSelectedCategory('all')}
-                      aria-label="Clear category filter"
-                      title="Clear category filter"
-                      className="p-1.5 rounded-lg border border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer shrink-0"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  )}
+                {/* Filter Tabs + Category Dropdown */}
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  {taskTabsBar}
+                  {categoryFilterControl}
                 </div>
-              </div>
 
               {/* Momentum Task Rows */}
               {filteredTasks.length === 0 ? (
@@ -918,6 +1193,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </aside>
         </div>
       </div>
+      )}
 
       {/* Right Slide-Over Task Inspector Drawer (keeps main canvas clean & Momentum-pure!) */}
       {inspectorOpen && selectedTask && (
