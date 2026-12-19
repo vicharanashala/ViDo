@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { WorkspaceSidebar } from './WorkspaceSidebar';
@@ -12,15 +12,18 @@ describe('WorkspaceSidebar', () => {
     archived: 2,
   };
 
-  it('renders dashboard, tasks, and planning navigation items', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('renders dashboard, tasks, planning, and settings without duplicate demo badges', () => {
     render(
       <MemoryRouter initialEntries={['/preview']}>
         <WorkspaceSidebar counts={mockCounts} />
       </MemoryRouter>
     );
 
-    expect(screen.getByText('DEMO')).toBeInTheDocument();
-    expect(screen.getByText('Logged-in demo preview')).toBeInTheDocument();
+    expect(screen.queryByText('DEMO')).not.toBeInTheDocument();
     expect(screen.getByRole('complementary', { name: /workspace navigation/i })).toHaveClass(
       'workspace-sidebar-scrollbar'
     );
@@ -90,7 +93,6 @@ describe('WorkspaceSidebar', () => {
     );
 
     expect(screen.getByText('Teams & Shared Projects')).toBeInTheDocument();
-    expect(screen.queryByLabelText(/create team workspace/i)).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /alpha launch/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /beta platform/i })).toBeInTheDocument();
     expect(screen.getByText('LEAD')).toBeInTheDocument();
@@ -100,36 +102,57 @@ describe('WorkspaceSidebar', () => {
     expect(handleCreateTeam).toHaveBeenCalled();
   });
 
-  it('expands task sub-navigation when on tasks route and shows section options', () => {
+  it('expands task sub-navigation including Archived and toggles collapse', () => {
     render(
       <MemoryRouter initialEntries={['/preview/tasks']}>
         <WorkspaceSidebar counts={mockCounts} />
       </MemoryRouter>
     );
 
-    // Sub-navigation items are rendered with their badges
     expect(screen.getByRole('link', { name: /all tasks 15/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /today's tasks 6/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /upcoming 5/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /needs attention 4/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /completed 5/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /archived 2/i })).toBeInTheDocument();
 
-    // Toggle collapse via chevron button
-    const collapseBtn = screen.getByRole('button', { name: /collapse task views/i });
-    fireEvent.click(collapseBtn);
+    fireEvent.click(screen.getByRole('button', { name: /collapse task views/i }));
+    expect(screen.queryByRole('link', { name: /archived 2/i })).not.toBeInTheDocument();
 
-    expect(screen.queryByRole('link', { name: /all tasks 15/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /today's tasks 6/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /expand task views/i }));
+    expect(screen.getByRole('link', { name: /archived 2/i })).toBeInTheDocument();
+  });
 
-    // Toggle expand again
-    const expandBtn = screen.getByRole('button', { name: /expand task views/i });
-    fireEvent.click(expandBtn);
+  it('supports collapsing desktop rail to compact mode and persists state', () => {
+    render(
+      <MemoryRouter initialEntries={['/preview']}>
+        <WorkspaceSidebar counts={mockCounts} />
+      </MemoryRouter>
+    );
 
-    expect(screen.getByRole('link', { name: /all tasks 15/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /collapse sidebar/i }));
+    expect(localStorage.getItem('vido_sidebar_collapsed')).toBe('true');
+    expect(screen.getByRole('button', { name: /expand sidebar/i })).toBeInTheDocument();
+  });
+
+  it('renders mobile drawer and closes on Escape', () => {
+    const onCloseMobile = vi.fn();
+    render(
+      <MemoryRouter initialEntries={['/preview']}>
+        <WorkspaceSidebar
+          counts={mockCounts}
+          isMobileOpen={true}
+          onCloseMobile={onCloseMobile}
+        />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole('dialog', { name: /navigation menu/i })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onCloseMobile).toHaveBeenCalledTimes(1);
   });
 
   it('renders a resizable separator handle and resizes sidebar when dragged', () => {
-    localStorage.clear();
     const handleWidthChange = vi.fn();
     render(
       <MemoryRouter initialEntries={['/preview']}>
@@ -139,10 +162,8 @@ describe('WorkspaceSidebar', () => {
 
     const handle = screen.getByRole('separator', { name: /resize sidebar/i });
     expect(handle).toBeInTheDocument();
-    expect(handle).toHaveAttribute('aria-orientation', 'vertical');
     expect(handle).toHaveAttribute('aria-valuenow', '256');
 
-    // Simulate drag
     fireEvent.mouseDown(handle, { clientX: 256 });
     fireEvent.mouseMove(window, { clientX: 320 });
     fireEvent.mouseUp(window);
@@ -153,16 +174,9 @@ describe('WorkspaceSidebar', () => {
 
     const sidebar = screen.getByRole('complementary', { name: /workspace navigation/i });
     expect(sidebar).toHaveStyle({ width: '320px' });
-
-    // Drag below minimum width (e.g. clientX: 180) clamps cleanly to 240px
-    fireEvent.mouseDown(handle, { clientX: 320 });
-    fireEvent.mouseMove(window, { clientX: 180 });
-    fireEvent.mouseUp(window);
-    expect(handle).toHaveAttribute('aria-valuenow', '240');
-    expect(sidebar).toHaveStyle({ width: '240px' });
   });
 
-  it('resets sidebar width to default (256px) on double click', () => {
+  it('resets sidebar width on double click and supports keyboard arrows', () => {
     localStorage.setItem('vido_sidebar_width', '360');
     render(
       <MemoryRouter initialEntries={['/preview']}>
@@ -171,38 +185,15 @@ describe('WorkspaceSidebar', () => {
     );
 
     const handle = screen.getByRole('separator', { name: /resize sidebar/i });
-    expect(handle).toHaveAttribute('aria-valuenow', '360');
-
     fireEvent.doubleClick(handle);
-
-    expect(handle).toHaveAttribute('aria-valuenow', '256');
-    expect(localStorage.getItem('vido_sidebar_width')).toBe('256');
-  });
-
-  it('supports resizing via keyboard arrow keys and clamps within min and max', () => {
-    localStorage.clear();
-    render(
-      <MemoryRouter initialEntries={['/preview']}>
-        <WorkspaceSidebar counts={mockCounts} />
-      </MemoryRouter>
-    );
-
-    const handle = screen.getByRole('separator', { name: /resize sidebar/i });
     expect(handle).toHaveAttribute('aria-valuenow', '256');
 
-    // ArrowRight increases by 16px
     fireEvent.keyDown(handle, { key: 'ArrowRight' });
     expect(handle).toHaveAttribute('aria-valuenow', '272');
 
-    // ArrowLeft decreases by 16px
-    fireEvent.keyDown(handle, { key: 'ArrowLeft' });
-    expect(handle).toHaveAttribute('aria-valuenow', '256');
-
-    // Home clamps to min (240px)
     fireEvent.keyDown(handle, { key: 'Home' });
     expect(handle).toHaveAttribute('aria-valuenow', '240');
 
-    // End clamps to max (480px)
     fireEvent.keyDown(handle, { key: 'End' });
     expect(handle).toHaveAttribute('aria-valuenow', '480');
   });

@@ -1,32 +1,39 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, Badge, Card, Input } from '../../components/ui';
-import { CheckCircle2, Clock, AlertCircle, ArrowLeft } from 'lucide-react';
+import { CheckCircle2, Clock, AlertCircle, ArrowLeft, ChevronRight } from 'lucide-react';
 
 export type AccentCandidate = 'blue' | 'indigo' | 'green';
 
 export const ACCENTS: { id: AccentCandidate; name: string; hex: string; bgHex: string; desc: string }[] = [
   {
     id: 'blue',
-    name: 'Cobalt Blue',
-    hex: '#305fdd',
-    bgHex: '#eef3ff',
-    desc: 'Crisp, direct, and classic productivity tone. Ideal for clean modern workspaces.',
+    name: 'Pine Teal',
+    hex: '#0f5c5c',
+    bgHex: '#e2efef',
+    desc: 'Calm architectural teal pairing with warm sand-stone and slate-spruce ink.',
   },
   {
     id: 'indigo',
-    name: 'Deep Indigo',
-    hex: '#4338ca',
-    bgHex: '#eef2ff',
-    desc: 'Warm, refined, professional software tone. Higher contrast against white surfaces.',
+    name: 'Plum Slate',
+    hex: '#5c2f59',
+    bgHex: '#f3eaf2',
+    desc: 'Deep editorial plum for refined focus and high contrast on rag paper.',
   },
   {
     id: 'green',
-    name: 'Forest Green',
-    hex: '#247a56',
-    bgHex: '#eaf6f0',
-    desc: 'Calm, grounded, organic focus. Emphasizes steady progress and low-anxiety execution.',
+    name: 'Moss Olive',
+    hex: '#3f5e24',
+    bgHex: '#eaf2e2',
+    desc: 'Grounded botanical olive emphasizing steady, low-noise execution.',
   },
+];
+
+const SURFACE_TOKENS = [
+  { token: '--canvas', label: 'Sand-Stone', desc: 'Main drafting ground' },
+  { token: '--rail', label: 'Milled Linen', desc: 'Top nav & secondary plane' },
+  { token: '--surface', label: 'Warm Paper', desc: 'Active inspector & cards' },
+  { token: '--line', label: 'Hairline', desc: '1px structural rules' },
 ];
 
 export const StyleLab: React.FC = () => {
@@ -37,10 +44,9 @@ export const StyleLab: React.FC = () => {
   }, [activeAccent]);
 
   return (
-    <div className="min-h-screen bg-[var(--canvas)] text-[var(--ink)] p-6 md:p-12">
-      <div className="max-w-5xl mx-auto space-y-10">
-        {/* Navigation & Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[var(--line)]">
+    <div className="min-h-screen bg-[var(--canvas)] text-[var(--ink)] p-6 md:p-10">
+      <div className="max-w-5xl mx-auto space-y-8">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[var(--line)]">
           <div>
             <div className="flex items-center gap-2 mb-2">
               <Link
@@ -49,45 +55,48 @@ export const StyleLab: React.FC = () => {
               >
                 <ArrowLeft className="w-3.5 h-3.5" /> Back to Landing Page
               </Link>
-              <span className="text-xs text-[var(--faint)]">•</span>
+              <span className="text-xs text-[var(--faint)]">·</span>
               <Link
                 to="/preview"
                 className="text-xs font-semibold text-[var(--accent)] hover:underline"
               >
-                Go to Preview
+                Open Workbench Preview
               </Link>
             </div>
-            <h1 className="text-3xl font-bold tracking-tight">ViDo Theme & Accent Lab</h1>
+            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-[-0.025em]">
+              ViDo Theme & Accent Lab
+            </h1>
             <p className="text-sm text-[var(--muted)] mt-1">
-              Select and preview your preferred accent palette across all workspace components.
+              Warm Mineral editorial surfaces with swappable high-contrast accents (Archivo + Public Sans).
             </p>
           </div>
         </div>
 
-        {/* Accent Selection Panel */}
-        <section className="space-y-4">
-          <h2 className="text-lg font-semibold flex items-center gap-2">
-            <span>1. Choose Accent Palette</span>
-            <Badge variant="accent">Theme Switcher</Badge>
+        <section className="space-y-3">
+          <h2 className="font-display text-base font-semibold flex items-center gap-2">
+            <span>Accent Palette</span>
+            <Badge variant="accent" size="sm">Theme Switcher</Badge>
           </h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
             {ACCENTS.map((accent) => {
               const isSelected = activeAccent === accent.id;
               return (
-                <div
+                <button
                   key={accent.id}
+                  type="button"
+                  aria-pressed={isSelected}
                   onClick={() => setActiveAccent(accent.id)}
-                  className={`p-4 rounded-xl border bg-[var(--surface)] cursor-pointer transition-all ${
+                  className={`text-left p-4 rounded-xl border bg-[var(--surface)] cursor-pointer transition-all ${
                     isSelected
-                      ? 'border-[var(--accent)] ring-2 ring-[var(--accent)] ring-offset-2 shadow-sm'
-                      : 'border-[var(--line)] hover:border-gray-300'
+                      ? 'border-[var(--accent)] ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--canvas)]'
+                      : 'border-[var(--line)] hover:border-[var(--line-strong)]'
                   }`}
                   data-testid={`accent-card-${accent.id}`}
                 >
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="font-semibold text-sm">{accent.name}</span>
+                  <div className="flex items-center justify-between mb-2.5">
+                    <span className="font-semibold text-sm text-[var(--ink)]">{accent.name}</span>
                     <span
-                      className="w-5 h-5 rounded-full border border-black/10"
+                      className="w-5 h-5 rounded-full border border-black/15"
                       style={{ backgroundColor: accent.hex }}
                     />
                   </div>
@@ -96,29 +105,47 @@ export const StyleLab: React.FC = () => {
                     <span>{accent.hex}</span>
                     <span className="text-[10px] uppercase font-bold">{isSelected ? 'Active' : 'Select'}</span>
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>
         </section>
 
-        {/* Component Showcase */}
-        <section className="space-y-6">
-          <h2 className="text-lg font-semibold">2. Live Component Preview</h2>
-          
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* Buttons */}
+        <section className="space-y-3">
+          <h2 className="font-display text-base font-semibold">Warm Mineral Surface Ladder</h2>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {SURFACE_TOKENS.map((item) => (
+              <div
+                key={item.token}
+                className="p-3 rounded-xl border border-[var(--line)] bg-[var(--surface)]"
+              >
+                <div
+                  className="h-10 rounded-lg border border-[var(--line-strong)] mb-2.5"
+                  style={{ backgroundColor: `var(${item.token})` }}
+                />
+                <p className="text-xs font-semibold text-[var(--ink)]">{item.label}</p>
+                <p className="text-[11px] font-mono text-[var(--faint)]">{item.token}</p>
+                <p className="text-[11px] text-[var(--muted)] mt-0.5">{item.desc}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="space-y-3">
+          <h2 className="font-display text-base font-semibold">Live Component Preview</h2>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <Card>
-              <h3 className="text-sm font-semibold mb-4 text-[var(--muted)] uppercase tracking-wider">
+              <h3 className="text-xs font-semibold mb-3.5 text-[var(--muted)] uppercase tracking-wider">
                 Buttons
               </h3>
-              <div className="flex flex-wrap gap-3 mb-4">
+              <div className="flex flex-wrap gap-2.5 mb-3">
                 <Button variant="primary">Primary Button</Button>
                 <Button variant="secondary">Secondary Button</Button>
                 <Button variant="ghost">Ghost Action</Button>
                 <Button variant="danger">Danger</Button>
               </div>
-              <div className="flex flex-wrap gap-3">
+              <div className="flex flex-wrap gap-2.5">
                 <Button variant="primary" disabled>
                   Disabled
                 </Button>
@@ -131,29 +158,24 @@ export const StyleLab: React.FC = () => {
               </div>
             </Card>
 
-            {/* Badges */}
             <Card>
-              <h3 className="text-sm font-semibold mb-4 text-[var(--muted)] uppercase tracking-wider">
+              <h3 className="text-xs font-semibold mb-3.5 text-[var(--muted)] uppercase tracking-wider">
                 Badges & Statuses
               </h3>
-              <div className="flex flex-wrap gap-2.5">
+              <div className="flex flex-wrap gap-2">
                 <Badge variant="accent">In Progress</Badge>
                 <Badge variant="success">Completed</Badge>
                 <Badge variant="warning">Needs Attention</Badge>
                 <Badge variant="danger">Overdue</Badge>
                 <Badge variant="neutral">Draft</Badge>
-                <Badge variant="accent" size="sm">
-                  Small Tag
-                </Badge>
               </div>
             </Card>
 
-            {/* Form Inputs */}
             <Card>
-              <h3 className="text-sm font-semibold mb-4 text-[var(--muted)] uppercase tracking-wider">
+              <h3 className="text-xs font-semibold mb-3.5 text-[var(--muted)] uppercase tracking-wider">
                 Form Inputs
               </h3>
-              <div className="space-y-3.5">
+              <div className="space-y-3">
                 <Input label="Task Title" placeholder="e.g., Prepare quarterly budget review" />
                 <Input
                   label="Target Deadline"
@@ -164,43 +186,41 @@ export const StyleLab: React.FC = () => {
               </div>
             </Card>
 
-            {/* Card & Elevation */}
-            <Card hoverable>
-              <div className="flex items-start justify-between">
-                <div>
-                  <Badge variant="accent" size="sm" className="mb-2">
-                    Work Workspace
-                  </Badge>
-                  <h4 className="text-base font-semibold">Prepare Q4 Strategic Product Roadmap</h4>
-                  <p className="text-xs text-[var(--muted)] mt-1">
-                    Align strategic goals, team allocations, and key deliverables.
-                  </p>
-                </div>
-                <div className="text-right">
-                  <span className="text-xs font-mono font-medium text-[var(--amber)] flex items-center gap-1">
-                    <Clock className="w-3.5 h-3.5" /> Due Today
+            <div className="bg-[var(--surface)] border border-[var(--line)] rounded-xl divide-y divide-[var(--line)] overflow-hidden self-start">
+              <div className="px-4 py-3 flex items-center justify-between gap-2 bg-[var(--accent-soft)]/70">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-4 h-4 rounded-full border-2 border-[var(--accent)] shrink-0" />
+                  <span className="text-sm font-semibold text-[var(--accent)] truncate">
+                    Prepare Q4 product roadmap
                   </span>
                 </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-xs tabular-nums text-[var(--accent)] inline-flex items-center gap-1">
+                    <Clock className="w-3.5 h-3.5" /> Today
+                  </span>
+                  <ChevronRight className="w-4 h-4 text-[var(--accent)]" />
+                </div>
               </div>
-
-              <div className="mt-4 pt-3 border-t border-[var(--line)] flex items-center justify-between text-xs text-[var(--muted)]">
-                <span className="flex items-center gap-1">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[var(--green)]" /> 2 Checkpoints logged
-                </span>
-                <span className="font-semibold text-[var(--accent)]">Inspect Task →</span>
+              <div className="px-4 py-3 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-3 min-w-0">
+                  <CheckCircle2 className="w-4 h-4 text-[var(--green)] shrink-0" />
+                  <span className="text-sm line-through text-[var(--faint)] truncate">
+                    Finalize mineral palette contrast
+                  </span>
+                </div>
+                <Badge variant="success" size="sm">Done</Badge>
               </div>
-            </Card>
+            </div>
           </div>
         </section>
 
-        {/* Accessibility & Focus Verification */}
-        <section className="p-5 rounded-xl border border-[var(--line)] bg-[var(--surface)]">
+        <section className="p-4 rounded-xl border border-[var(--line)] bg-[var(--surface)]">
           <div className="flex items-start gap-3">
             <AlertCircle className="w-5 h-5 text-[var(--accent)] shrink-0 mt-0.5" />
             <div>
               <h3 className="text-sm font-semibold">Keyboard Focus Accessibility</h3>
               <p className="text-xs text-[var(--muted)] mt-1">
-                Press the <kbd className="px-1.5 py-0.5 bg-gray-100 border border-gray-300 rounded text-[10px]">Tab</kbd> key to navigate between cards, inputs, and buttons. Interactive elements feature a high-contrast focus ring with explicit offset to meet accessibility standards.
+                Press <kbd className="px-1.5 py-0.5 bg-[var(--canvas)] border border-[var(--line-strong)] rounded text-[10px] font-mono">Tab</kbd> to navigate controls with a high-contrast 2px focus ring.
               </p>
             </div>
           </div>

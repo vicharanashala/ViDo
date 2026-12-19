@@ -19,8 +19,7 @@ import { getFilteredTasks, buildHomeDashboard } from '../../data/taskFilters';
 import { getTodayDateString } from '../../utils/dateUtils';
 import { todayISO } from '../../data/calendar';
 
-import { WorkspaceSidebar } from './WorkspaceSidebar';
-import { WorkspaceTopBar } from './WorkspaceTopBar';
+import { WorkspaceTopBar, type GlobalPriorityFilter } from './WorkspaceTopBar';
 import { HomeView } from './views/HomeView';
 import { ListView } from './views/ListView';
 import { CalendarView } from './views/CalendarView';
@@ -201,6 +200,8 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [priorityFilter, setPriorityFilter] = useState<GlobalPriorityFilter>('all');
   const [toastMessage, setToastMessage] = useState<WorkspaceToast | null>(null);
   const [pendingDeletions, setPendingDeletions] = useState<PendingTaskDeletion[]>([]);
   const [restoringTaskIds, setRestoringTaskIds] = useState<Set<string>>(
@@ -324,9 +325,32 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
     [tasks, benchmarkDateStr, benchmarkDateTime, todayStr]
   );
 
+  const filteredTasks = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return tasks.filter((task) => {
+      if (priorityFilter !== 'all') {
+        if (priorityFilter === 'none') {
+          if (task.priority) return false;
+        } else if (task.priority !== priorityFilter) {
+          return false;
+        }
+      }
+      if (q) {
+        const haystack = `${task.title} ${task.description ?? ''} ${task.category}`.toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [tasks, searchQuery, priorityFilter]);
+
+  const filteredViews = useMemo(
+    () => getFilteredTasks(filteredTasks, benchmarkDateStr, benchmarkDateTime, todayStr),
+    [filteredTasks, benchmarkDateStr, benchmarkDateTime, todayStr]
+  );
+
   const dashboard = useMemo(
-    () => buildHomeDashboard(views),
-    [views]
+    () => buildHomeDashboard(filteredViews),
+    [filteredViews]
   );
   const syncError = calendar.error ?? planningTargets.error;
 
@@ -447,6 +471,47 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
     return updatedTask;
   };
 
+  const handleAddCheckpoint = async (
+    task: SampleTask,
+    note: string
+  ): Promise<SampleTask> => {
+    const trimmed = note.trim();
+    if (!trimmed) return task;
+
+    const newCheckpoint = {
+      id: `cp-${Date.now()}`,
+      timestamp: new Date().toISOString(),
+      note: trimmed,
+    };
+    const nextCheckpoints = [...(task.checkpoints || []), newCheckpoint];
+
+    if (isPreview) {
+      const updatedTask: SampleTask = { ...task, checkpoints: nextCheckpoints };
+      setTasks((current) =>
+        current.map((item) => (item.id === task.id ? updatedTask : item))
+      );
+      setSelectedTask((current) => (current?.id === task.id ? updatedTask : current));
+      showToast('Checkpoint note added.');
+      return updatedTask;
+    }
+
+    if (!authUser?.uid) {
+      throw new Error('Sign in before adding a checkpoint.');
+    }
+
+    const saved = await updateUserTask(
+      task.id,
+      { checkpoints: nextCheckpoints },
+      authUser.uid
+    );
+    setTasks((current) =>
+      current.map((item) => (item.id === task.id ? saved : item))
+    );
+    setSelectedTask((current) => (current?.id === task.id ? saved : current));
+    showToast('Checkpoint note added.');
+    return saved;
+  };
+
   const handleDeleteTask = async (task: SampleTask): Promise<void> => {
     if (isPreview || !authUser?.uid) {
       throw new Error('Sign in before deleting a personal task.');
@@ -541,34 +606,25 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
       {isPreview && (
         <aside
           aria-label="Demo environment announcement"
-          className="sticky top-0 z-50 bg-[var(--dark)] text-white px-4 sm:px-6 py-2.5 flex items-center justify-between gap-4 border-b border-white/10 shadow-sm"
+          className="sticky top-0 z-50 h-[42px] bg-[var(--dark)] text-[#f3f1ec] px-4 sm:px-6 flex items-center justify-between gap-4 border-b border-white/10"
         >
           <div className="flex items-center gap-3 min-w-0">
             <Link
               to="/"
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-[var(--accent)] hover:opacity-90 text-white font-bold text-sm shadow-xs transition-all shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-[var(--accent)] hover:brightness-110 text-white font-semibold text-xs transition-all shrink-0 cursor-pointer"
             >
-              <ArrowLeft className="w-4 h-4" />
+              <ArrowLeft className="w-3.5 h-3.5" />
               <span>Back to Landing Page</span>
             </Link>
 
-            <span className="h-4 w-px bg-white/20 hidden sm:inline-block" />
-
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-black uppercase tracking-wider bg-amber-400 text-amber-950 font-mono shadow-xs shrink-0 flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-amber-700 animate-pulse" />
-                DEMO PREVIEW
-              </span>
-              <p className="text-sm text-gray-200 truncate hidden md:block">
-                <span className="font-semibold text-white">Interactive Demo:</span> You are exploring
-                ViDo with mock data. Real account sync is disabled.
-              </p>
-            </div>
+            <p className="text-xs text-[#d8d3c7] truncate hidden sm:block">
+              <span className="font-semibold text-white">Demo Preview</span> — Exploring ViDo with sample data.
+            </p>
           </div>
 
-          <div className="text-xs font-mono text-gray-300 hidden sm:block shrink-0">
-            Preview Mode
-          </div>
+          <span className="text-[11px] font-mono text-[#beb7a8] hidden md:block shrink-0">
+            Sample workspace
+          </span>
         </aside>
       )}
 
@@ -582,13 +638,23 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
         </div>
       )}
 
-      {/* Main Workspace Body */}
-      <div className="flex flex-1 min-h-0">
-        {/* Persistent Left Desktop Sidebar */}
-        <WorkspaceSidebar
+      {/* Full-Width Top-Nav Workbench Shell (no left sidebar) */}
+      <div className="flex flex-col flex-1 min-h-0">
+        <WorkspaceTopBar
           isPreview={isPreview}
           basePath={basePath}
+          isSettings={showSettingsModal}
           user={user}
+          authMode={authMode}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          priorityFilter={priorityFilter}
+          onPriorityFilterChange={setPriorityFilter}
+          onNewTaskClick={() => setIsCreateOpen(true)}
+          onCreateTeamClick={() => setIsCreateTeamOpen(true)}
+          onOpenSettings={() => setIsSettingsOpen(true)}
+          onSignOut={handleSignOut}
+          teams={teams}
           counts={{
             total: tasks.filter((t) => t.state === 'active').length,
             today: views.today.length,
@@ -597,32 +663,16 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
             completed: views.completed.length,
             archived: views.archived.length,
           }}
-          teams={teams}
-          onNewTaskClick={() => setIsCreateOpen(true)}
-          onCreateTeamClick={() => setIsCreateTeamOpen(true)}
-          onOpenSettings={() => setIsSettingsOpen(true)}
-          onSignOut={handleSignOut}
+          onRespondInvitation={async (invitationId, accept) => {
+            const repo = getTeamRepository();
+            await repo.respondToInvitation(invitationId, accept, user);
+            if (accept) {
+              await loadTeams();
+            }
+          }}
         />
 
-        {/* Main Content Area */}
-        <div className="flex-1 flex flex-col min-w-0">
-          <WorkspaceTopBar
-            isPreview={isPreview}
-            basePath={basePath}
-            isSettings={showSettingsModal}
-            user={user}
-            authMode={authMode}
-            onSignOut={handleSignOut}
-            onRespondInvitation={async (invitationId, accept) => {
-              const repo = getTeamRepository();
-              await repo.respondToInvitation(invitationId, accept, user);
-              if (accept) {
-                await loadTeams();
-              }
-            }}
-          />
-
-          <main className="flex-1 overflow-y-auto">
+        <main className="flex-1 flex flex-col min-h-0">
             <Routes>
               <Route
                 index
@@ -631,13 +681,23 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
                     isPreview={isPreview}
                     basePath={basePath}
                     user={user}
-                    tasks={tasks}
+                    tasks={filteredTasks}
                     categories={categoriesState.categories}
                     dashboard={dashboard}
                     now={isPreview ? PREVIEW_NOW : undefined}
                     initialTab="dashboard"
+                    searchQuery={searchQuery}
+                    priorityFilter={priorityFilter}
+                    onClearGlobalFilters={() => {
+                      setSearchQuery('');
+                      setPriorityFilter('all');
+                    }}
                     onTaskClick={handleTaskClick}
                     onToggleTask={handleToggleTask}
+                    onCreateTask={handleCreateTask}
+                    onAddCheckpoint={handleAddCheckpoint}
+                    onUpdateTask={isLive ? handleUpdateTask : undefined}
+                    onDeleteTask={isLive ? handleDeleteTask : undefined}
                     onNewTaskClick={() => setIsCreateOpen(true)}
                   />
                 }
@@ -653,14 +713,24 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
                     isPreview={isPreview}
                     basePath={basePath}
                     user={user}
-                    tasks={tasks}
+                    tasks={filteredTasks}
                     categories={categoriesState.categories}
                     dashboard={dashboard}
                     now={isPreview ? PREVIEW_NOW : undefined}
                     initialTab="tasks"
                     initialStatus="all"
+                    searchQuery={searchQuery}
+                    priorityFilter={priorityFilter}
+                    onClearGlobalFilters={() => {
+                      setSearchQuery('');
+                      setPriorityFilter('all');
+                    }}
                     onTaskClick={handleTaskClick}
                     onToggleTask={handleToggleTask}
+                    onCreateTask={handleCreateTask}
+                    onAddCheckpoint={handleAddCheckpoint}
+                    onUpdateTask={isLive ? handleUpdateTask : undefined}
+                    onDeleteTask={isLive ? handleDeleteTask : undefined}
                     onNewTaskClick={() => setIsCreateOpen(true)}
                   />
                 }
@@ -679,9 +749,13 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
                         ? 'Tasks targeted for completion by end of day 17 November 2026.'
                         : 'Tasks targeted for completion by end of day today.'
                     }
-                    tasks={views.today}
+                    tasks={filteredViews.today}
                     categories={categoriesState.categories}
                     onTaskClick={handleTaskClick}
+                    onToggleTask={handleToggleTask}
+                    onAddCheckpoint={handleAddCheckpoint}
+                    onUpdateTask={isLive ? handleUpdateTask : undefined}
+                    onDeleteTask={isLive ? handleDeleteTask : undefined}
                     onNewTaskClick={() => setIsCreateOpen(true)}
                     isPreview={isPreview}
                   />
@@ -693,9 +767,13 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
                   <ListView
                     title="Upcoming Schedule"
                     description="Planned tasks due beyond today's horizon."
-                    tasks={views.upcoming}
+                    tasks={filteredViews.upcoming}
                     categories={categoriesState.categories}
                     onTaskClick={handleTaskClick}
+                    onToggleTask={handleToggleTask}
+                    onAddCheckpoint={handleAddCheckpoint}
+                    onUpdateTask={isLive ? handleUpdateTask : undefined}
+                    onDeleteTask={isLive ? handleDeleteTask : undefined}
                     onNewTaskClick={() => setIsCreateOpen(true)}
                     isPreview={isPreview}
                   />
@@ -707,9 +785,13 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
                   <ListView
                     title="Needs Attention"
                     description="Tasks past their target deadline or requiring urgent intervention."
-                    tasks={views.needsAttention}
+                    tasks={filteredViews.needsAttention}
                     categories={categoriesState.categories}
                     onTaskClick={handleTaskClick}
+                    onToggleTask={handleToggleTask}
+                    onAddCheckpoint={handleAddCheckpoint}
+                    onUpdateTask={isLive ? handleUpdateTask : undefined}
+                    onDeleteTask={isLive ? handleDeleteTask : undefined}
                     onNewTaskClick={() => setIsCreateOpen(true)}
                     isPreview={isPreview}
                   />
@@ -721,9 +803,13 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
                   <ListView
                     title="Completed Tasks"
                     description="Full historical record of delivered responsibilities."
-                    tasks={views.completed}
+                    tasks={filteredViews.completed}
                     categories={categoriesState.categories}
                     onTaskClick={handleTaskClick}
+                    onToggleTask={handleToggleTask}
+                    onAddCheckpoint={handleAddCheckpoint}
+                    onUpdateTask={isLive ? handleUpdateTask : undefined}
+                    onDeleteTask={isLive ? handleDeleteTask : undefined}
                     isPreview={isPreview}
                   />
                 }
@@ -734,9 +820,13 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
                   <ListView
                     title="Archived Tasks"
                     description="Shelved tasks preserved with their complete checkpoint history."
-                    tasks={views.archived}
+                    tasks={filteredViews.archived}
                     categories={categoriesState.categories}
                     onTaskClick={handleTaskClick}
+                    onToggleTask={handleToggleTask}
+                    onAddCheckpoint={handleAddCheckpoint}
+                    onUpdateTask={isLive ? handleUpdateTask : undefined}
+                    onDeleteTask={isLive ? handleDeleteTask : undefined}
                     isPreview={isPreview}
                   />
                 }
@@ -794,7 +884,6 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
               <Route path="*" element={<Navigate to={basePath} replace />} />
             </Routes>
           </main>
-        </div>
       </div>
 
       {/* Modals */}
@@ -817,6 +906,7 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
           setSelectedTask(null);
         }}
         onToggleTask={handleToggleTask}
+        onAddCheckpoint={handleAddCheckpoint}
         onUpdateTask={isLive ? handleUpdateTask : undefined}
         onDeleteTask={isLive ? handleDeleteTask : undefined}
         categories={categoriesState.categories}

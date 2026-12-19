@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { X, CheckSquare, Plus, AlertCircle } from 'lucide-react';
 import { getTeamRepository } from './teamRepository';
 import { TeamMember, TeamMilestone, TeamTask, TeamTaskPriority } from './types';
-import { Button } from '../../components/ui';
+import { Button, DatePicker } from '../../components/ui';
 
 export interface TeamTaskCreateModalProps {
   isOpen: boolean;
@@ -151,15 +151,11 @@ export const TeamTaskCreateModal: React.FC<TeamTaskCreateModalProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label htmlFor="task-deadline" className="block text-xs font-semibold text-[var(--ink)] mb-1.5">
-                Target Deadline
-              </label>
-              <input
+              <DatePicker
                 id="task-deadline"
-                type="date"
+                label="Target Deadline"
                 value={deadline}
-                onChange={(e) => setDeadline(e.target.value)}
-                className="w-full px-3.5 py-2 bg-[var(--canvas)] border border-[var(--line)] rounded-xl text-xs text-[var(--ink)] focus:outline-hidden focus:ring-2 focus:ring-[var(--accent)]/30"
+                onChange={setDeadline}
               />
             </div>
 

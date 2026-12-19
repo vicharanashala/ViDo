@@ -13,7 +13,11 @@ import {
   AlertCircle,
   Calendar,
   CheckCircle2,
+  Archive,
   Settings,
+  PanelLeftClose,
+  PanelLeftOpen,
+  X,
 } from 'lucide-react';
 import { Button } from '../../components/ui';
 import { Team } from '../teams/types';
@@ -21,7 +25,9 @@ import { Team } from '../teams/types';
 export const DEFAULT_SIDEBAR_WIDTH = 256;
 export const MIN_SIDEBAR_WIDTH = 240;
 export const MAX_SIDEBAR_WIDTH = 480;
+export const COLLAPSED_SIDEBAR_WIDTH = 68;
 export const SIDEBAR_WIDTH_STORAGE_KEY = 'vido_sidebar_width';
+export const SIDEBAR_COLLAPSED_STORAGE_KEY = 'vido_sidebar_collapsed';
 
 export interface WorkspaceSidebarProps {
   isPreview?: boolean;
@@ -42,6 +48,8 @@ export interface WorkspaceSidebarProps {
   teams?: Team[];
   sidebarWidth?: number;
   onSidebarWidthChange?: (width: number) => void;
+  isMobileOpen?: boolean;
+  onCloseMobile?: () => void;
   onNewTaskClick?: () => void;
   onCreateTeamClick?: () => void;
   onOpenSettings?: () => void;
@@ -56,6 +64,8 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
   teams = [],
   sidebarWidth: controlledWidth,
   onSidebarWidthChange,
+  isMobileOpen = false,
+  onCloseMobile,
   onNewTaskClick,
   onCreateTeamClick,
   onOpenSettings,
@@ -63,7 +73,6 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
 }) => {
   const location = useLocation();
 
-  // Resizable width state with localStorage persistence
   const [internalWidth, setInternalWidth] = useState<number>(() => {
     try {
       const saved = localStorage.getItem(SIDEBAR_WIDTH_STORAGE_KEY);
@@ -79,11 +88,30 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
     return DEFAULT_SIDEBAR_WIDTH;
   });
 
+  const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+
   const width = controlledWidth ?? internalWidth;
   const widthRef = useRef(width);
   widthRef.current = width;
-
   const [isResizing, setIsResizing] = useState(false);
+
+  const toggleCollapsed = () => {
+    setIsCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, String(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
 
   const updateWidth = (newWidth: number) => {
     const clamped = Math.min(Math.max(newWidth, MIN_SIDEBAR_WIDTH), MAX_SIDEBAR_WIDTH);
@@ -97,6 +125,7 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
   };
 
   const handleMouseDown = (e: React.MouseEvent) => {
+    if (isCollapsed) return;
     e.preventDefault();
     setIsResizing(true);
   };
@@ -121,7 +150,6 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
 
     document.body.style.cursor = 'col-resize';
     document.body.style.userSelect = 'none';
-
     window.addEventListener('mousemove', handleMouseMove);
     window.addEventListener('mouseup', handleMouseUp);
 
@@ -133,11 +161,25 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
     };
   }, [isResizing, onSidebarWidthChange]);
 
+  // Close mobile drawer on Escape
+  useEffect(() => {
+    if (!isMobileOpen || !onCloseMobile) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onCloseMobile();
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [isMobileOpen, onCloseMobile]);
+
   const handleDoubleClick = () => {
+    if (isCollapsed) return;
     updateWidth(DEFAULT_SIDEBAR_WIDTH);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (isCollapsed) return;
     if (e.key === 'ArrowLeft') {
       e.preventDefault();
       updateWidth(width - 16);
@@ -187,7 +229,7 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
       label: 'All Tasks',
       path: tasksPath,
       icon: CheckSquare,
-      iconColor: 'text-emerald-400',
+      iconColor: 'text-[var(--muted)]',
       count: totalTasks,
     },
     {
@@ -201,318 +243,430 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
       label: 'Upcoming',
       path: `${basePath}/upcoming`,
       icon: Calendar,
-      iconColor: 'text-indigo-400',
+      iconColor: 'text-[var(--muted)]',
       count: counts.upcoming,
     },
     {
       label: 'Needs Attention',
       path: `${basePath}/needs-attention`,
       icon: AlertCircle,
-      iconColor: 'text-amber-400',
+      iconColor: 'text-[var(--amber)]',
       count: counts.needsAttention,
     },
     {
       label: 'Completed',
       path: `${basePath}/completed`,
       icon: CheckCircle2,
-      iconColor: 'text-emerald-400',
+      iconColor: 'text-[var(--green)]',
       count: counts.completed,
+    },
+    {
+      label: 'Archived',
+      path: `${basePath}/archived`,
+      icon: Archive,
+      iconColor: 'text-[var(--faint)]',
+      count: counts.archived,
     },
   ];
 
+  const handleNavClick = () => {
+    if (isMobileOpen && onCloseMobile) {
+      onCloseMobile();
+    }
+  };
+
   const linkClass = ({ isActive }: { isActive: boolean }) =>
-    `flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
+    `flex items-center ${isCollapsed ? 'justify-center px-2' : 'justify-between px-3'} py-2 rounded-lg text-sm transition-colors duration-150 ${
       isActive
-        ? 'bg-white/15 text-white shadow-xs font-semibold'
-        : 'text-gray-300 hover:bg-white/8 hover:text-white'
+        ? 'bg-[var(--surface)] text-[var(--ink)] font-semibold border border-[var(--line)] shadow-2xs'
+        : 'text-[var(--muted)] hover:bg-[var(--surface)]/70 hover:text-[var(--ink)] font-medium border border-transparent'
     }`;
 
-  return (
-    <aside
-      aria-label="Workspace navigation"
-      style={{
-        width: `${width}px`,
-        minWidth: `${MIN_SIDEBAR_WIDTH}px`,
-        maxWidth: `${MAX_SIDEBAR_WIDTH}px`,
-      }}
-      className={`relative bg-[var(--dark)] text-gray-200 flex flex-col justify-between shrink-0 sticky border-r border-white/10 ${
-        isPreview ? 'top-[45px] h-[calc(100vh-45px)]' : 'top-0 h-screen'
-      } workspace-sidebar-scrollbar select-none overflow-hidden ${
-        isResizing ? 'transition-none' : 'transition-[width] duration-75'
-      }`}
-    >
-      {/* 1. Fixed Top Header: Brand & New Task */}
-      <div className="p-5 pb-0 shrink-0">
-        {/* Brand Header */}
-        <div className="flex items-center gap-3 mb-5 px-1">
-          <div className="w-10 h-10 rounded-xl bg-white text-[var(--dark)] flex items-center justify-center font-black text-lg shadow-sm">
-            V
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="font-bold text-lg text-white tracking-tight block">ViDo</span>
-              {isPreview ? (
-                <span className="text-xs font-mono font-black uppercase tracking-wider px-2 py-0.5 rounded bg-amber-400 text-amber-950 shadow-xs">
-                  DEMO
-                </span>
-              ) : (
-                <span className="text-xs font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-white/20 text-white border border-white/20">
-                  WORKSPACE
-                </span>
-              )}
-            </div>
-            <span className="text-xs text-amber-300/90 font-medium tracking-wide block mt-0.5">
-              {isPreview ? 'Logged-in demo preview' : user?.name || 'Personal Workspace'}
-            </span>
-          </div>
-        </div>
+  const renderSidebarContent = (mobileDrawer = false) => {
+    const compact = isCollapsed && !mobileDrawer;
 
-        {/* Quick New Task Button */}
-        {onNewTaskClick && (
-          <div className="mb-4">
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={onNewTaskClick}
-              className="w-full justify-center gap-1.5 shadow-sm text-sm py-2"
-            >
-              <Plus className="w-4 h-4" /> New Task
-            </Button>
-          </div>
-        )}
-      </div>
-
-      {/* 2. Scrollable Middle Navigation Area (Tasks, Planning, Teams) */}
-      <div className="flex-1 overflow-y-auto pl-5 pr-2 py-2 mr-2 workspace-sidebar-scrollbar min-h-0">
-        <div className="text-xs uppercase font-bold tracking-wider text-gray-400 mb-2 px-2.5">
-          Workspace
-        </div>
-        <nav className="space-y-1">
-          <NavLink to={dashboardPath} end className={linkClass}>
-            <div className="flex items-center gap-2.5">
-              <LayoutDashboard className="w-4.5 h-4.5 text-[var(--accent)]" />
-              <span>Dashboard</span>
-            </div>
-          </NavLink>
-
-          <div>
+    return (
+      <div className="flex flex-col justify-between h-full">
+        {/* Top Brand & Primary Action */}
+        <div className={`${compact ? 'px-2.5 pt-4' : 'px-4 pt-4'} pb-0 shrink-0`}>
+          <div className={`flex items-center ${compact ? 'justify-center' : 'justify-between'} mb-4`}>
             <NavLink
-              to={tasksPath}
-              onClick={() => setIsTasksOpen(true)}
-              className={() =>
-                `flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
-                  isTaskRoute
-                    ? 'bg-white/15 text-white shadow-xs font-semibold'
-                    : 'text-gray-300 hover:bg-white/8 hover:text-white'
-                }`
-              }
+              to={dashboardPath}
+              onClick={handleNavClick}
+              className="flex items-center gap-2.5 min-w-0"
+              title="ViDo Workspace"
             >
-              <div className="flex items-center gap-2.5">
-                <CheckSquare className="w-4.5 h-4.5 text-emerald-400" />
-                <span>Tasks</span>
+              <div className="w-8 h-8 rounded-lg bg-[var(--ink)] text-[var(--surface)] flex items-center justify-center font-bold text-sm tracking-tight shrink-0 shadow-2xs">
+                V
               </div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs px-2 py-0.5 rounded-full bg-white/10 text-gray-200 font-bold">
-                  {totalTasks}
-                </span>
-                <button
-                  type="button"
-                  aria-label={isTasksOpen ? 'Collapse task views' : 'Expand task views'}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setIsTasksOpen((prev) => !prev);
-                  }}
-                  className="p-0.5 text-gray-400 hover:text-white rounded transition-colors cursor-pointer"
-                >
-                  <ChevronDown
-                    className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                      isTasksOpen ? 'rotate-0' : '-rotate-90'
-                    }`}
-                  />
-                </button>
+              {!compact && (
+                <div className="min-w-0">
+                  <span className="font-bold text-base text-[var(--ink)] tracking-tight block leading-tight">
+                    ViDo
+                  </span>
+                  <span className="text-xs text-[var(--faint)] block truncate leading-tight">
+                    {user?.name || (isPreview ? 'Demo User' : 'Workspace')}
+                  </span>
+                </div>
+              )}
+            </NavLink>
+
+            {mobileDrawer ? (
+              <button
+                type="button"
+                onClick={onCloseMobile}
+                aria-label="Close navigation menu"
+                className="p-1.5 rounded-lg text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface)] transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            ) : !compact ? (
+              <button
+                type="button"
+                onClick={toggleCollapsed}
+                aria-label="Collapse sidebar"
+                title="Collapse sidebar"
+                className="p-1.5 rounded-lg text-[var(--faint)] hover:text-[var(--ink)] hover:bg-[var(--surface)] transition-colors cursor-pointer"
+              >
+                <PanelLeftClose className="w-4 h-4" />
+              </button>
+            ) : null}
+          </div>
+
+          {compact && (
+            <button
+              type="button"
+              onClick={toggleCollapsed}
+              aria-label="Expand sidebar"
+              title="Expand sidebar"
+              className="w-full flex items-center justify-center p-2 mb-3 rounded-lg text-[var(--faint)] hover:text-[var(--ink)] hover:bg-[var(--surface)] transition-colors cursor-pointer"
+            >
+              <PanelLeftOpen className="w-4 h-4" />
+            </button>
+          )}
+
+          {onNewTaskClick && (
+            <div className="mb-4">
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => {
+                  onNewTaskClick();
+                  handleNavClick();
+                }}
+                aria-label="New Task"
+                title={compact ? 'New Task' : undefined}
+                className={`w-full justify-center ${compact ? 'px-0 py-2' : 'py-2'} text-sm font-semibold`}
+              >
+                <Plus className="w-4 h-4 shrink-0" />
+                {!compact && <span>New Task</span>}
+              </Button>
+            </div>
+          )}
+        </div>
+
+        {/* Scrollable Middle Navigation */}
+        <div
+          className={`flex-1 overflow-y-auto ${
+            compact ? 'px-2.5' : 'px-3'
+          } py-1 workspace-sidebar-scrollbar min-h-0`}
+        >
+          {!compact && (
+            <div className="text-[11px] uppercase font-semibold tracking-wider text-[var(--faint)] mb-1.5 px-2.5">
+              Workspace
+            </div>
+          )}
+
+          <nav aria-label="Primary" className="space-y-0.5">
+            <NavLink
+              to={dashboardPath}
+              end
+              onClick={handleNavClick}
+              title={compact ? 'Dashboard' : undefined}
+              className={linkClass}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <LayoutDashboard className="w-4 h-4 text-[var(--accent)] shrink-0" />
+                {!compact && <span className="truncate">Dashboard</span>}
               </div>
             </NavLink>
 
-            {isTasksOpen && (
-              <div className="space-y-0.5 mt-1 mb-1 pl-3 border-l border-white/10 ml-4.5 animate-in fade-in slide-in-from-top-1 duration-150">
-                {taskSubItems.map((item) => (
+            <div>
+              <NavLink
+                to={tasksPath}
+                onClick={() => {
+                  setIsTasksOpen(true);
+                  handleNavClick();
+                }}
+                title={compact ? `Tasks (${totalTasks})` : undefined}
+                className={() =>
+                  `flex items-center ${compact ? 'justify-center px-2' : 'justify-between px-3'} py-2 rounded-lg text-sm transition-colors duration-150 ${
+                    isTaskRoute
+                      ? 'bg-[var(--surface)] text-[var(--ink)] font-semibold border border-[var(--line)] shadow-2xs'
+                      : 'text-[var(--muted)] hover:bg-[var(--surface)]/70 hover:text-[var(--ink)] font-medium border border-transparent'
+                  }`
+                }
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <CheckSquare className="w-4 h-4 text-[var(--green)] shrink-0" />
+                  {!compact && <span className="truncate">Tasks</span>}
+                </div>
+                {!compact && (
+                  <div className="flex items-center gap-1 shrink-0">
+                    <span className="text-xs font-mono px-1.5 py-0.5 rounded-md bg-[var(--canvas)] border border-[var(--line)] text-[var(--muted)] font-medium">
+                      {totalTasks}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={isTasksOpen ? 'Collapse task views' : 'Expand task views'}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setIsTasksOpen((prev) => !prev);
+                      }}
+                      className="p-0.5 text-[var(--faint)] hover:text-[var(--ink)] rounded transition-colors cursor-pointer"
+                    >
+                      <ChevronDown
+                        className={`w-3.5 h-3.5 transition-transform duration-150 ${
+                          isTasksOpen ? 'rotate-0' : '-rotate-90'
+                        }`}
+                      />
+                    </button>
+                  </div>
+                )}
+              </NavLink>
+
+              {!compact && isTasksOpen && (
+                <div className="space-y-0.5 mt-1 mb-1 pl-2.5 border-l border-[var(--line)] ml-5">
+                  {taskSubItems.map((item) => (
+                    <NavLink
+                      key={item.path}
+                      to={item.path}
+                      end
+                      onClick={handleNavClick}
+                      className={({ isActive }) =>
+                        `flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[13px] transition-colors duration-150 ${
+                          isActive
+                            ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'
+                            : 'text-[var(--muted)] hover:bg-[var(--surface)]/70 hover:text-[var(--ink)] font-medium'
+                        }`
+                      }
+                    >
+                      <div className="flex items-center gap-2 truncate">
+                        <item.icon className={`w-3.5 h-3.5 shrink-0 ${item.iconColor}`} />
+                        <span className="truncate">{item.label}</span>
+                      </div>
+                      <span className="text-xs font-mono text-[var(--faint)] font-medium shrink-0 ml-1">
+                        {item.count}
+                      </span>
+                    </NavLink>
+                  ))}
+                </div>
+              )}
+            </div>
+          </nav>
+
+          {!compact && (
+            <div className="text-[11px] uppercase font-semibold tracking-wider text-[var(--faint)] mb-1.5 mt-5 px-2.5">
+              Planning
+            </div>
+          )}
+          <nav aria-label="Planning" className={`space-y-0.5 ${compact ? 'mt-3 pt-3 border-t border-[var(--line)]' : ''}`}>
+            <NavLink
+              to={calendarPath}
+              onClick={handleNavClick}
+              title={compact ? 'Calendar' : undefined}
+              className={linkClass}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <CalendarDays className="w-4 h-4 text-[var(--accent)] shrink-0" />
+                {!compact && <span className="truncate">Calendar</span>}
+              </div>
+            </NavLink>
+
+            <NavLink
+              to={analyticsPath}
+              onClick={handleNavClick}
+              title={compact ? 'Analytics' : undefined}
+              className={linkClass}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <BarChart3 className="w-4 h-4 text-[var(--green)] shrink-0" />
+                {!compact && <span className="truncate">Analytics</span>}
+              </div>
+            </NavLink>
+          </nav>
+
+          <div className={`${compact ? 'mt-3 pt-3 border-t border-[var(--line)]' : 'mt-5'} mb-2`}>
+            {!compact && (
+              <div className="text-[11px] uppercase font-semibold tracking-wider text-[var(--faint)] mb-1.5 px-2.5">
+                Teams & Shared Projects
+              </div>
+            )}
+
+            <div className="space-y-0.5">
+              {teams && teams.length > 0 ? (
+                teams.map((team) => (
                   <NavLink
-                    key={item.path}
-                    to={item.path}
-                    end
+                    key={team.id}
+                    to={`${basePath}/team/${team.id}`}
+                    onClick={handleNavClick}
+                    title={compact ? team.name : undefined}
                     className={({ isActive }) =>
-                      `flex items-center justify-between px-2.5 py-1.5 rounded-lg text-sm transition-all ${
+                      `flex items-center ${compact ? 'justify-center px-2' : 'justify-between px-3'} py-2 rounded-lg text-sm transition-colors duration-150 ${
                         isActive
-                          ? 'bg-white/12 text-white font-semibold shadow-2xs'
-                          : 'text-gray-400 hover:bg-white/6 hover:text-gray-200 font-medium'
+                          ? 'bg-[var(--surface)] text-[var(--ink)] font-semibold border border-[var(--line)] shadow-2xs'
+                          : 'text-[var(--muted)] hover:bg-[var(--surface)]/70 hover:text-[var(--ink)] font-medium border border-transparent'
                       }`
                     }
                   >
-                    <div className="flex items-center gap-2 truncate">
-                      <item.icon className={`w-4 h-4 shrink-0 ${item.iconColor}`} />
-                      <span className="truncate">{item.label}</span>
+                    <div className="flex items-center gap-2.5 truncate">
+                      <Users className="w-4 h-4 text-[var(--accent)] shrink-0" />
+                      {!compact && <span className="truncate">{team.name}</span>}
                     </div>
-                    <span className="text-xs font-mono text-gray-400 font-semibold shrink-0 ml-1">
-                      {item.count}
-                    </span>
+                    {!compact && team.leadId === (user?.id || 'demo-user-1') && (
+                      <span className="text-[10px] font-mono px-1.5 py-0.5 bg-[var(--accent-soft)] text-[var(--accent)] rounded font-semibold shrink-0">
+                        LEAD
+                      </span>
+                    )}
                   </NavLink>
-                ))}
-              </div>
-            )}
-          </div>
-        </nav>
+                ))
+              ) : (
+                !compact && (
+                  <div className="px-3 py-1.5 text-xs text-[var(--faint)]">No teams yet</div>
+                )
+              )}
 
-        <div className="text-xs uppercase font-bold tracking-wider text-gray-400 mb-2 mt-6 px-2.5">
-          Planning
-        </div>
-        <nav className="space-y-1">
-          <NavLink to={calendarPath} className={linkClass}>
-            <div className="flex items-center gap-2.5">
-              <CalendarDays className="w-4.5 h-4.5 text-indigo-400" />
-              <span>Calendar</span>
-            </div>
-          </NavLink>
-
-          <NavLink to={analyticsPath} className={linkClass}>
-            <div className="flex items-center gap-2.5">
-              <BarChart3 className="w-4.5 h-4.5 text-emerald-400" />
-              <span>Analytics</span>
-            </div>
-          </NavLink>
-        </nav>
-
-        {/* Teams & Shared Projects Section */}
-        <div className="mt-6 mb-2">
-          <div className="text-xs uppercase font-bold tracking-wider text-gray-400 mb-2 px-2.5">
-            Teams & Shared Projects
-          </div>
-
-          <div className="space-y-1">
-            {teams && teams.length > 0 ? (
-              teams.map((team) => (
-                <NavLink
-                  key={team.id}
-                  to={`${basePath}/team/${team.id}`}
-                  className={({ isActive }) =>
-                    `flex items-center justify-between px-3 py-2 rounded-xl text-sm font-medium transition-all ${
-                      isActive
-                        ? 'bg-white/15 text-white shadow-xs font-semibold'
-                        : 'text-gray-300 hover:bg-white/8 hover:text-white'
-                    }`
-                  }
+              {onCreateTeamClick && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onCreateTeamClick();
+                    handleNavClick();
+                  }}
+                  title={compact ? 'Create Team' : undefined}
+                  aria-label="Create Team"
+                  className={`w-full flex items-center ${
+                    compact ? 'justify-center px-2' : 'gap-2 px-3'
+                  } py-2 rounded-lg text-sm font-medium text-[var(--muted)] hover:bg-[var(--surface)]/70 hover:text-[var(--ink)] transition-colors cursor-pointer text-left`}
                 >
-                  <div className="flex items-center gap-2.5 truncate">
-                    <Users className="w-4.5 h-4.5 text-sky-400 shrink-0" />
-                    <span className="truncate">{team.name}</span>
-                  </div>
-                  {team.leadId === (user?.id || 'demo-user-1') && (
-                    <span className="text-[10px] font-mono px-1.5 py-0.5 bg-sky-500/20 text-sky-300 rounded font-bold shrink-0">
-                      LEAD
-                    </span>
-                  )}
-                </NavLink>
-              ))
-            ) : (
-              <div className="px-3 py-2 text-sm text-gray-400 italic">No teams yet</div>
-            )}
-
-            {onCreateTeamClick && (
-              <button
-                type="button"
-                onClick={onCreateTeamClick}
-                className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-medium text-gray-300 hover:bg-white/8 hover:text-white transition-colors cursor-pointer text-left"
-              >
-                <Plus className="w-4 h-4 text-sky-400" />
-                <span>Create Team</span>
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* 3. Fixed Bottom Settings Footer: Profile, Themes, Sign Out */}
-      <div className="p-5 pt-3 border-t border-white/10 space-y-2 text-sm shrink-0 bg-[var(--dark)]">
-        {!isPreview && (
-          <div className="px-3 py-2 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between">
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="w-8 h-8 rounded-full bg-[var(--accent)] text-white font-bold text-xs flex items-center justify-center shrink-0">
-                {(user?.name || 'Alex Morgan')
-                  .split(' ')
-                  .map((n) => n[0])
-                  .join('')
-                  .slice(0, 2)
-                  .toUpperCase()}
-              </div>
-              <div className="min-w-0">
-                <span className="text-sm font-semibold text-white block truncate">
-                  {user?.name || 'Alex Morgan'}
-                </span>
-                <span className="text-xs text-gray-400 block truncate">
-                  {user?.email || 'alex.morgan@gmail.com'}
-                </span>
-              </div>
+                  <Plus className="w-4 h-4 text-[var(--accent)] shrink-0" />
+                  {!compact && <span>Create Team</span>}
+                </button>
+              )}
             </div>
           </div>
-        )}
+        </div>
 
-        <NavLink
-          to={settingsPath}
-          onClick={(e) => {
-            if (onOpenSettings) {
-              e.preventDefault();
-              onOpenSettings();
-            }
-          }}
-          className={({ isActive }) =>
-            `flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium transition-all ${
-              isActive
-                ? 'bg-white/15 text-white shadow-xs font-semibold'
-                : 'text-gray-300 hover:bg-white/8 hover:text-white'
-            }`
-          }
+        {/* Fixed Bottom Utility Footer */}
+        <div
+          className={`${compact ? 'px-2.5 py-3' : 'px-3 py-3'} border-t border-[var(--line)] space-y-1 text-sm shrink-0 bg-[var(--rail)]`}
         >
-          <Settings className="w-4 h-4 text-gray-400" />
-          <span>Settings</span>
-        </NavLink>
-
-        {onSignOut && (
-          <button
-            type="button"
-            onClick={onSignOut}
-            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm text-gray-400 hover:text-red-300 hover:bg-white/5 transition-colors cursor-pointer text-left"
+          <NavLink
+            to={settingsPath}
+            title={compact ? 'Settings' : undefined}
+            onClick={(e) => {
+              if (onOpenSettings) {
+                e.preventDefault();
+                onOpenSettings();
+              }
+              handleNavClick();
+            }}
+            className={linkClass}
           >
-            <LogOut className="w-4 h-4" />
-            <span>Sign Out</span>
-          </button>
-        )}
-      </div>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Settings className="w-4 h-4 text-[var(--faint)] shrink-0" />
+              {!compact && <span>Settings</span>}
+            </div>
+          </NavLink>
 
-      {/* 4. Resizable Right Gutter Handle */}
-      <div
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="Resize sidebar"
-        aria-valuenow={width}
-        aria-valuemin={MIN_SIDEBAR_WIDTH}
-        aria-valuemax={MAX_SIDEBAR_WIDTH}
-        tabIndex={0}
-        onMouseDown={handleMouseDown}
-        onDoubleClick={handleDoubleClick}
-        onKeyDown={handleKeyDown}
-        title="Drag to resize sidebar (Double-click to reset)"
-        className={`absolute top-0 -right-1 bottom-0 w-2.5 cursor-col-resize z-40 transition-colors group flex items-center justify-center focus-visible:outline-none focus-visible:bg-[var(--accent)] ${
-          isResizing
-            ? 'bg-[var(--accent)]'
-            : 'hover:bg-[var(--accent)]/60 active:bg-[var(--accent)] bg-transparent'
+          {onSignOut && (
+            <button
+              type="button"
+              onClick={() => {
+                onSignOut();
+                handleNavClick();
+              }}
+              title={compact ? 'Sign Out' : undefined}
+              className={`w-full flex items-center ${
+                compact ? 'justify-center px-2' : 'gap-2.5 px-3'
+              } py-2 rounded-lg text-sm font-medium text-[var(--muted)] hover:text-[var(--red)] hover:bg-[var(--red-soft)] transition-colors cursor-pointer text-left`}
+            >
+              <LogOut className="w-4 h-4 shrink-0" />
+              {!compact && <span>Sign Out</span>}
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  const effectiveDesktopWidth = isCollapsed ? COLLAPSED_SIDEBAR_WIDTH : width;
+
+  return (
+    <>
+      {/* Desktop Light Rail */}
+      <aside
+        aria-label="Workspace navigation"
+        style={{
+          width: `${effectiveDesktopWidth}px`,
+          minWidth: `${effectiveDesktopWidth}px`,
+          maxWidth: `${isCollapsed ? COLLAPSED_SIDEBAR_WIDTH : MAX_SIDEBAR_WIDTH}px`,
+        }}
+        className={`hidden lg:flex relative bg-[var(--rail)] text-[var(--ink)] flex-col justify-between shrink-0 sticky border-r border-[var(--line)] ${
+          isPreview ? 'top-[45px] h-[calc(100vh-45px)]' : 'top-0 h-screen'
+        } workspace-sidebar-scrollbar select-none overflow-hidden ${
+          isResizing ? 'transition-none' : 'transition-[width,min-width] duration-150'
         }`}
       >
+        {renderSidebarContent(false)}
+
+        {!isCollapsed && (
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize sidebar"
+            aria-valuenow={width}
+            aria-valuemin={MIN_SIDEBAR_WIDTH}
+            aria-valuemax={MAX_SIDEBAR_WIDTH}
+            tabIndex={0}
+            onMouseDown={handleMouseDown}
+            onDoubleClick={handleDoubleClick}
+            onKeyDown={handleKeyDown}
+            title="Drag to resize sidebar (Double-click to reset)"
+            className={`absolute top-0 -right-1 bottom-0 w-2 cursor-col-resize z-40 transition-colors group flex items-center justify-center focus-visible:outline-none focus-visible:bg-[var(--accent)] ${
+              isResizing
+                ? 'bg-[var(--accent)]'
+                : 'hover:bg-[var(--accent)]/40 active:bg-[var(--accent)] bg-transparent'
+            }`}
+          >
+            <div
+              className={`w-0.5 h-8 rounded-full transition-all ${
+                isResizing ? 'bg-white opacity-100' : 'bg-[var(--line-strong)] opacity-0 group-hover:opacity-100'
+              }`}
+            />
+          </div>
+        )}
+      </aside>
+
+      {/* Mobile / Tablet Slide-Over Drawer */}
+      {isMobileOpen && (
         <div
-          className={`w-1 h-8 rounded-full transition-all ${
-            isResizing ? 'bg-white opacity-100 shadow-xs' : 'bg-white/40 opacity-0 group-hover:opacity-100'
-          }`}
-        />
-      </div>
-    </aside>
+          className="fixed inset-0 z-50 lg:hidden flex"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Navigation menu"
+        >
+          <div
+            className="fixed inset-0 bg-black/30 backdrop-blur-[1px]"
+            onClick={onCloseMobile}
+            aria-hidden="true"
+          />
+          <div className="relative z-10 w-72 max-w-[85vw] h-full bg-[var(--rail)] border-r border-[var(--line)] shadow-xl">
+            {renderSidebarContent(true)}
+          </div>
+        </div>
+      )}
+    </>
   );
 };

@@ -1,37 +1,55 @@
 @import "tailwindcss";
 
 :root {
-  --ink: #16181d;
-  --muted: #676c76;
-  --faint: #9297a1;
-  --line: #e3e5e9;
-  --surface: #ffffff;
-  --canvas: #f5f6f8;
-  --dark: #1c2028;
-  --accent: #305fdd;
-  --accent-soft: #eef3ff;
-  --green: #247a56;
-  --green-soft: #eaf6f0;
-  --amber: #936019;
-  --amber-soft: #fff5df;
-  --red: #a44747;
-  --red-soft: #fff0ef;
-  --radius: 14px;
+  /* Warm Mineral Editorial Surface Ladder */
+  --canvas: #f3f1ec;
+  --rail: #eae6dd;
+  --surface: #fcfbf8;
+  --surface-hover: #f6f4ee;
+  --line: #d8d3c7;
+  --line-strong: #beb7a8;
+
+  /* Deep Slate-Spruce Typography Ladder (WCAG 4.5:1+ on paper & stone) */
+  --ink: #18201e;
+  --muted: #4b5753;
+  --faint: #636e6a;
+
+  /* Grounded Mineral Dark (used strictly for demo notice bar) */
+  --dark: #18201e;
+
+  /* Default Accent: Pine Teal (completely replacing old Cobalt Blue) */
+  --accent: #0f5c5c;
+  --accent-soft: #e2efef;
+
+  /* Semantic Status Pairs */
+  --green: #1e6b45;
+  --green-soft: #e4f2eb;
+  --amber: #a45a16;
+  --amber-soft: #fbf0e1;
+  --red: #9e2f2f;
+  --red-soft: #fceaea;
+
+  /* Radius & Typography */
+  --radius: 10px;
+  --font-display: 'Archivo', 'Public Sans', system-ui, -apple-system, sans-serif;
+  --font-sans: 'Public Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+/* Swappable Editorial Accent Palettes */
+[data-accent="blue"] {
+  --accent: #0f5c5c;
+  --accent-soft: #e2efef;
 }
 
 [data-accent="indigo"] {
-  --accent: #4338ca;
-  --accent-soft: #eef2ff;
+  --accent: #5c2f59;
+  --accent-soft: #f3eaf2;
 }
 
 [data-accent="green"] {
-  --accent: #247a56;
-  --accent-soft: #eaf6f0;
-}
-
-[data-accent="blue"] {
-  --accent: #305fdd;
-  --accent-soft: #eef3ff;
+  --accent: #3f5e24;
+  --accent-soft: #eaf2e2;
 }
 
 @theme {
@@ -39,8 +57,11 @@
   --color-muted: var(--muted);
   --color-faint: var(--faint);
   --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
   --color-surface: var(--surface);
+  --color-surface-hover: var(--surface-hover);
   --color-canvas: var(--canvas);
+  --color-rail: var(--rail);
   --color-dark: var(--dark);
   --color-accent: var(--accent);
   --color-accent-soft: var(--accent-soft);
@@ -50,23 +71,72 @@
   --color-vido-amber-soft: var(--amber-soft);
   --color-vido-red: var(--red);
   --color-vido-red-soft: var(--red-soft);
+  --font-display: var(--font-display);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
 }
 
-/* Global focus styling */
+html {
+  font-family: var(--font-sans);
+  scroll-padding-top: 96px;
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  caret-color: var(--accent);
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background-color: var(--accent-soft);
+  color: var(--accent);
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  text-wrap: balance;
+}
+
+a {
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1.5px;
+}
+
+/* Global accessible focus ring (WCAG 2px perimeter) */
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
-/* Keep the workspace navigation scrollbar quiet, compact, and palette-aware. */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Subtle scrollbar matching Warm Mineral surfaces */
 .workspace-sidebar-scrollbar {
-  scrollbar-color: color-mix(in srgb, var(--accent) 58%, var(--dark)) transparent;
-  scrollbar-gutter: stable;
+  scrollbar-color: var(--line-strong) transparent;
   scrollbar-width: thin;
 }
 
 .workspace-sidebar-scrollbar::-webkit-scrollbar {
   width: 6px;
+  height: 6px;
 }
 
 .workspace-sidebar-scrollbar::-webkit-scrollbar-track {
@@ -74,11 +144,19 @@
 }
 
 .workspace-sidebar-scrollbar::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--accent) 45%, var(--dark));
-  background-clip: padding-box;
+  background: var(--line-strong);
   border-radius: 999px;
 }
 
 .workspace-sidebar-scrollbar::-webkit-scrollbar-thumb:hover {
-  background-color: color-mix(in srgb, var(--accent) 75%, var(--dark));
+  background-color: var(--faint);
+}
+
+/* Hide scrollbar for clean horizontal tab strips on mobile */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }

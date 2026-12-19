@@ -196,10 +196,11 @@ export const TeamSpaceView: React.FC<TeamSpaceViewProps> = ({
 
         {/* Filters and Search Bar */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          {/* Filter Tabs */}
-          <div className="flex items-center gap-1.5 bg-[var(--canvas)] p-1 rounded-xl border border-[var(--line)] self-start md:self-auto">
+          {/* Wrapping Filter Tabs */}
+          <div className="flex flex-wrap items-center gap-1.5 bg-[var(--canvas)] p-1 rounded-xl border border-[var(--line)] self-start md:self-auto">
             <button
               type="button"
+              aria-pressed={filterMode === 'all'}
               onClick={() => setFilterMode('all')}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                 filterMode === 'all'
@@ -211,6 +212,7 @@ export const TeamSpaceView: React.FC<TeamSpaceViewProps> = ({
             </button>
             <button
               type="button"
+              aria-pressed={filterMode === 'assigned-to-me'}
               onClick={() => setFilterMode('assigned-to-me')}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                 filterMode === 'assigned-to-me'
@@ -231,7 +233,8 @@ export const TeamSpaceView: React.FC<TeamSpaceViewProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search team tasks..."
-              className="w-full pl-8 pr-3 py-1.5 bg-[var(--canvas)] border border-[var(--line)] rounded-xl text-xs text-[var(--ink)] placeholder-[var(--faint)] focus:outline-hidden focus:ring-2 focus:ring-[var(--accent)]/30 transition-all"
+              aria-label="Search team tasks"
+              className="w-full pl-8 pr-3 py-1.5 bg-[var(--canvas)] border border-[var(--line)] rounded-lg text-xs text-[var(--ink)] placeholder-[var(--faint)] hover:border-[var(--line-strong)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] transition-colors"
             />
           </div>
         </div>

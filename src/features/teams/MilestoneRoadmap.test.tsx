@@ -157,7 +157,8 @@ describe('MilestoneRoadmap & TeamHeader', () => {
       const saveBtn = screen.getByRole('button', { name: /save milestone/i });
 
       fireEvent.change(titleInput, { target: { value: 'Phase 4: Security Audit' } });
-      fireEvent.change(dateInput, { target: { value: '2026-12-15' } });
+      fireEvent.click(dateInput);
+      fireEvent.click(screen.getByRole('button', { name: /tuesday, 15 december 2026/i }));
       fireEvent.click(saveBtn);
 
       await waitFor(() => {

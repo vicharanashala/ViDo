@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Flag, CheckCircle2, Circle, Clock, Plus, UserPlus, Users, ShieldCheck } from 'lucide-react';
 import { Team, TeamMilestone, MilestoneStatus, UserProfile } from './types';
-import { Button } from '../../components/ui';
+import { Button, DatePicker } from '../../components/ui';
 
 export interface TeamHeaderProps {
   team: Team;
@@ -17,7 +17,7 @@ export const TeamHeader: React.FC<TeamHeaderProps> = ({
   const isLead = team.leadId === currentUser.id;
 
   return (
-    <div className="bg-[var(--surface)] border border-[var(--line)] rounded-2xl p-6 shadow-xs">
+    <div className="bg-[var(--surface)] border border-[var(--line)] rounded-2xl p-5 sm:p-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-3">
@@ -25,11 +25,11 @@ export const TeamHeader: React.FC<TeamHeaderProps> = ({
               {team.name}
             </h2>
             {isLead ? (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30">
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent)]/25">
                 <ShieldCheck className="w-3 h-3" /> Team Lead
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-semibold uppercase tracking-wider bg-slate-500/10 text-slate-700 dark:text-slate-300 border border-slate-500/20">
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-semibold uppercase tracking-wider bg-[var(--rail)] text-[var(--muted)] border border-[var(--line)]">
                 Member
               </span>
             )}
@@ -129,20 +129,20 @@ export const MilestoneRoadmap: React.FC<MilestoneRoadmapProps> = ({
     switch (status) {
       case 'completed':
         return (
-          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full">
+          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[var(--green)] bg-[var(--green-soft)] border border-[var(--green)]/25 px-2 py-0.5 rounded-full">
             <CheckCircle2 className="w-3 h-3" /> Completed
           </span>
         );
       case 'active':
         return (
-          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-sky-600 dark:text-sky-400 bg-sky-500/10 border border-sky-500/20 px-2 py-0.5 rounded-full">
+          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[var(--accent)] bg-[var(--accent-soft)] border border-[var(--accent)]/25 px-2 py-0.5 rounded-full">
             <Clock className="w-3 h-3" /> Active Phase
           </span>
         );
       case 'upcoming':
       default:
         return (
-          <span className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-500 bg-slate-500/10 border border-slate-500/20 px-2 py-0.5 rounded-full">
+          <span className="inline-flex items-center gap-1 text-[10px] font-medium text-[var(--muted)] bg-[var(--rail)] border border-[var(--line)] px-2 py-0.5 rounded-full">
             <Circle className="w-3 h-3" /> Upcoming
           </span>
         );
@@ -150,7 +150,7 @@ export const MilestoneRoadmap: React.FC<MilestoneRoadmapProps> = ({
   };
 
   return (
-    <div className="bg-[var(--surface)] border border-[var(--line)] rounded-2xl p-6 shadow-xs">
+    <div className="bg-[var(--surface)] border border-[var(--line)] rounded-2xl p-5 sm:p-6">
       <div className="flex items-center justify-between pb-4 border-b border-[var(--line)]">
         <div>
           <h3 className="text-sm font-bold uppercase tracking-wider text-[var(--ink)] flex items-center gap-2">
@@ -211,15 +211,11 @@ export const MilestoneRoadmap: React.FC<MilestoneRoadmapProps> = ({
               />
             </div>
             <div>
-              <label htmlFor="milestone-date" className="block text-[11px] font-semibold text-[var(--muted)] mb-1">
-                Target Delivery Date
-              </label>
-              <input
+              <DatePicker
                 id="milestone-date"
-                type="date"
+                label="Target Delivery Date"
                 value={newTargetDate}
-                onChange={(e) => setNewTargetDate(e.target.value)}
-                className="w-full px-3 py-2 bg-[var(--surface)] border border-[var(--line)] rounded-lg text-xs text-[var(--ink)] focus:outline-hidden focus:ring-2 focus:ring-[var(--accent)]/30"
+                onChange={setNewTargetDate}
               />
             </div>
           </div>
@@ -303,7 +299,7 @@ export const MilestoneRoadmap: React.FC<MilestoneRoadmapProps> = ({
                         <button
                           type="button"
                           onClick={() => onUpdateMilestoneStatus(milestone.id, 'active')}
-                          className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-sky-500/15 text-sky-700 dark:text-sky-300 hover:bg-sky-500/25 cursor-pointer"
+                          className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-[var(--accent-soft)] text-[var(--accent)] hover:brightness-95 cursor-pointer"
                         >
                           Set Active
                         </button>
@@ -312,7 +308,7 @@ export const MilestoneRoadmap: React.FC<MilestoneRoadmapProps> = ({
                         <button
                           type="button"
                           onClick={() => onUpdateMilestoneStatus(milestone.id, 'completed')}
-                          className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25 cursor-pointer"
+                          className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-[var(--green-soft)] text-[var(--green)] hover:brightness-95 cursor-pointer"
                         >
                           Mark Complete
                         </button>

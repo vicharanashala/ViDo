@@ -4,7 +4,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { StyleLab } from './StyleLab';
 
 describe('StyleLab', () => {
-  it('renders title and accent options', () => {
+  it('renders title and new Warm Mineral accent options', () => {
     render(
       <BrowserRouter>
         <StyleLab />
@@ -12,9 +12,9 @@ describe('StyleLab', () => {
     );
 
     expect(screen.getByRole('heading', { name: /ViDo Theme & Accent Lab/i })).toBeInTheDocument();
-    expect(screen.getByText('Cobalt Blue')).toBeInTheDocument();
-    expect(screen.getByText('Deep Indigo')).toBeInTheDocument();
-    expect(screen.getByText('Forest Green')).toBeInTheDocument();
+    expect(screen.getByText('Pine Teal')).toBeInTheDocument();
+    expect(screen.getByText('Plum Slate')).toBeInTheDocument();
+    expect(screen.getByText('Moss Olive')).toBeInTheDocument();
   });
 
   it('switches active accent theme on selection', () => {
@@ -24,17 +24,12 @@ describe('StyleLab', () => {
       </BrowserRouter>
     );
 
-    // Initial default is blue
     expect(document.documentElement.getAttribute('data-accent')).toBe('blue');
 
-    // Click Deep Indigo
-    const indigoCard = screen.getByTestId('accent-card-indigo');
-    fireEvent.click(indigoCard);
+    fireEvent.click(screen.getByTestId('accent-card-indigo'));
     expect(document.documentElement.getAttribute('data-accent')).toBe('indigo');
 
-    // Click Forest Green
-    const greenCard = screen.getByTestId('accent-card-green');
-    fireEvent.click(greenCard);
+    fireEvent.click(screen.getByTestId('accent-card-green'));
     expect(document.documentElement.getAttribute('data-accent')).toBe('green');
   });
 
@@ -50,4 +45,3 @@ describe('StyleLab', () => {
     expect(screen.getByLabelText(/task title/i)).toBeInTheDocument();
   });
 });
-
