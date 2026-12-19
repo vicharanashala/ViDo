@@ -220,10 +220,10 @@ export const WorkspaceTopBar: React.FC<WorkspaceTopBarProps> = ({
         </Link>
 
         <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-[14px] min-w-0">
-          <span className="hidden sm:inline text-[#777f70] font-medium">
+          <span className="hidden sm:inline text-[var(--muted)] font-medium">
             {crumb.section}
           </span>
-          <span className="hidden sm:inline text-[#a4aa9e]" aria-hidden="true">
+          <span className="hidden sm:inline text-[var(--faint)]" aria-hidden="true">
             /
           </span>
           <span className="font-bold text-[var(--ink)] truncate">{crumb.page}</span>
@@ -241,7 +241,7 @@ export const WorkspaceTopBar: React.FC<WorkspaceTopBarProps> = ({
       <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
         <div className="relative w-[150px] sm:w-[220px] md:w-[250px]">
           <Search
-            className="w-3.5 h-3.5 text-[#697261] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+            className="w-3.5 h-3.5 text-[var(--muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
             aria-hidden="true"
           />
           <input
@@ -251,7 +251,7 @@ export const WorkspaceTopBar: React.FC<WorkspaceTopBarProps> = ({
             onChange={(e) => onSearchChange?.(e.target.value)}
             placeholder="Search tasks..."
             aria-label="Search tasks"
-            className="w-full pl-8 pr-10 py-2 text-[13.5px] bg-[var(--surface)] border border-[#dce2d4] rounded-[10px] text-[var(--ink)] placeholder-[#697261] hover:border-[var(--line-strong)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] transition-colors"
+            className="w-full pl-8 pr-10 py-2 text-[13.5px] bg-[var(--surface)] border border-[var(--line)] rounded-[10px] text-[var(--ink)] placeholder-[var(--faint)] hover:border-[var(--line-strong)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] transition-colors"
           />
           {searchQuery ? (
             <button
@@ -263,7 +263,7 @@ export const WorkspaceTopBar: React.FC<WorkspaceTopBarProps> = ({
               <X className="w-3.5 h-3.5" />
             </button>
           ) : (
-            <kbd className="hidden sm:inline-block absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-mono text-[#697261] bg-[var(--canvas)] border border-[#e0e4d8] px-1.5 py-0.2 rounded-[5px] pointer-events-none">
+            <kbd className="hidden sm:inline-block absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-mono text-[var(--muted)] bg-[var(--canvas)] border border-[var(--line)] px-1.5 py-0.2 rounded-[5px] pointer-events-none">
               /
             </kbd>
           )}
@@ -280,7 +280,7 @@ export const WorkspaceTopBar: React.FC<WorkspaceTopBarProps> = ({
             className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-[10px] text-xs font-semibold border transition-colors cursor-pointer ${
               priorityFilter !== 'all'
                 ? 'bg-[var(--accent-soft)] text-[var(--accent-ink)] border-[var(--accent-badge)]'
-                : 'bg-[var(--surface)] text-[#5e6856] border-[var(--line)] hover:border-[var(--line-strong)] hover:text-[var(--ink)]'
+                : 'bg-[var(--surface)] text-[var(--muted)] border-[var(--line)] hover:border-[var(--line-strong)] hover:text-[var(--ink)]'
             }`}
           >
             <Filter className="w-3.5 h-3.5" />

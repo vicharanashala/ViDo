@@ -21,35 +21,69 @@ import {
 } from '../../../data/categories';
 import { useDailyGoalPlugin } from '../../../lib/pluginPreferences';
 
-export type AccentCandidate = 'blue' | 'indigo' | 'green';
+export type AccentCandidate = 'blue' | 'indigo' | 'green' | 'ocean' | 'obsidian';
+
+const VALID_ACCENT_IDS = new Set<AccentCandidate>(['blue', 'indigo', 'green', 'ocean', 'obsidian']);
 
 export const ACCENTS: {
   id: AccentCandidate;
   name: string;
+  mode: 'Light' | 'Dark';
   hex: string;
   bgHex: string;
+  canvasHex: string;
+  surfaceHex: string;
   desc: string;
 }[] = [
   {
     id: 'blue',
     name: 'Chartreuse Sage',
+    mode: 'Light',
     hex: '#cef66c',
-    bgHex: '#edf8d9',
-    desc: 'Vibrant sunlit lime with deep forest ink on warm ivory-sage.',
+    bgHex: '#dff2b1',
+    canvasHex: '#f7f8f2',
+    surfaceHex: '#ffffff',
+    desc: 'Sunlit ivory-sage canvas, crisp white cards, matcha hero, and chartreuse CTAs.',
   },
   {
     id: 'indigo',
-    name: 'Periwinkle Lavender',
-    hex: '#d8d4fb',
-    bgHex: '#efedf9',
-    desc: 'Soft reflective lavender paired with calm plum-slate typography.',
+    name: 'Midnight Lavender',
+    mode: 'Light',
+    hex: '#cfc6ff',
+    bgHex: '#dfd9fe',
+    canvasHex: '#f1eff8',
+    surfaceHex: '#fdfcff',
+    desc: 'Cool twilight-mist canvas, violet hero wash, and butter-cream focus card.',
   },
   {
     id: 'green',
-    name: 'Apricot Meadow',
-    hex: '#ffd9a0',
-    bgHex: '#fdf2e3',
-    desc: 'Warm sunlit peach-cream emphasizing gentle, steady execution.',
+    name: 'Terracotta Linen',
+    mode: 'Light',
+    hex: '#ffc799',
+    bgHex: '#f9e1ca',
+    canvasHex: '#f8f2e9',
+    surfaceHex: '#fffdf9',
+    desc: 'Warm biscuit-linen ground, espresso ink, clay hero, and dusty sage accents.',
+  },
+  {
+    id: 'ocean',
+    name: 'Coastal Mist',
+    mode: 'Light',
+    hex: '#92eae1',
+    bgHex: '#d0f2ee',
+    canvasHex: '#edf5f5',
+    surfaceHex: '#fbffff',
+    desc: 'Airy Scandinavian sea-glass ground, deep slate ink, and lagoon-aqua accents.',
+  },
+  {
+    id: 'obsidian',
+    name: 'Forest Night',
+    mode: 'Dark',
+    hex: '#c8f366',
+    bgHex: '#202e1a',
+    canvasHex: '#111510',
+    surfaceHex: '#1b2219',
+    desc: 'Calm botanical dark mode with pine-charcoal surfaces and luminous lime accents.',
   },
 ];
 
@@ -128,13 +162,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [activeAccent, setActiveAccent] = useState<AccentCandidate>(() => {
     try {
       const saved = localStorage.getItem('vido_accent') as AccentCandidate;
-      if (saved && (saved === 'blue' || saved === 'indigo' || saved === 'green')) {
+      if (saved && VALID_ACCENT_IDS.has(saved)) {
         return saved;
       }
     } catch {
       // ignore
     }
-    return (document.documentElement.getAttribute('data-accent') as AccentCandidate) || 'blue';
+    const attr = document.documentElement.getAttribute('data-accent') as AccentCandidate;
+    return attr && VALID_ACCENT_IDS.has(attr) ? attr : 'blue';
   });
 
   // Profile state
@@ -373,8 +408,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <h2 id="theme-settings-heading" className="text-2xl font-bold tracking-tight text-[var(--ink)]">
                   Appearance & Themes
                 </h2>
-                <p className="text-sm text-[var(--muted)] mt-1">
-                  Select an accent color palette. The selected theme applies instantly across all buttons, badges, and active navigation indicators.
+                  <p className="text-sm text-[var(--muted)] mt-1">
+                  Pick a complete color world — transforms the canvas, sidebar, cards, text, hero wash, and buttons together.
                 </p>
               </div>
 
@@ -393,7 +428,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       className={`p-4 sm:p-5 rounded-2xl border bg-[var(--surface)] cursor-pointer transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
                         isSelected
                           ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/30 bg-[var(--accent-soft)]/20 shadow-xs'
-                          : 'border-[var(--line)] hover:border-gray-300 hover:bg-[var(--canvas)]/50 hover:shadow-2xs'
+                          : 'border-[var(--line)] hover:border-[var(--line-strong)] hover:bg-[var(--canvas)]/50 hover:shadow-2xs'
                       }`}
                       data-testid={`accent-card-${accent.id}`}
                     >
@@ -403,13 +438,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           className="w-11 h-11 rounded-xl border border-black/10 shrink-0 shadow-2xs flex items-center justify-center transition-transform"
                           style={{ backgroundColor: accent.hex }}
                         >
-                          {isSelected && <Check className="w-5 h-5 text-[#242b20]" />}
+                          {isSelected && <Check className="w-5 h-5 text-[var(--accent-ink)]" />}
                         </span>
                         <div className="min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
                             <span className="font-bold text-base text-[var(--ink)]">{accent.name}</span>
-                            <span className="text-xs font-mono font-medium px-2 py-0.5 rounded bg-[var(--canvas)] border border-[var(--line)] text-[var(--muted)]">
-                              Hex {accent.hex}
+                            <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[var(--rail)] border border-[var(--line)] text-[var(--muted)]">
+                              {accent.mode}
                             </span>
                           </div>
                           <p className="text-xs sm:text-sm text-[var(--muted)] mt-1 leading-relaxed">
@@ -418,19 +453,28 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         </div>
                       </div>
 
-                      {/* Right: Color Tones Preview & Action Badge */}
+                      {/* Right: Full 4-tone Color World Preview & Action Badge */}
                       <div className="flex items-center gap-3 shrink-0 self-end sm:self-center">
-                        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[var(--canvas)] border border-[var(--line)]">
-                          <span className="text-[11px] font-mono font-medium text-[var(--muted)] mr-1">Tones</span>
+                        <div className="flex items-center gap-1 px-2 py-1 rounded-xl bg-[var(--canvas)] border border-[var(--line)]">
                           <span
-                            className="w-5 h-5 rounded-md border border-black/10 shadow-2xs"
-                            style={{ backgroundColor: accent.hex }}
-                            title={`Primary: ${accent.hex}`}
+                            className="w-5 h-5 rounded-md border border-black/15"
+                            style={{ backgroundColor: accent.canvasHex }}
+                            title={`Canvas: ${accent.canvasHex}`}
                           />
                           <span
-                            className="w-5 h-5 rounded-md border border-black/10 shadow-2xs"
+                            className="w-5 h-5 rounded-md border border-black/15"
+                            style={{ backgroundColor: accent.surfaceHex }}
+                            title={`Card: ${accent.surfaceHex}`}
+                          />
+                          <span
+                            className="w-5 h-5 rounded-md border border-black/15"
                             style={{ backgroundColor: accent.bgHex }}
-                            title={`Soft background: ${accent.bgHex}`}
+                            title={`Hero: ${accent.bgHex}`}
+                          />
+                          <span
+                            className="w-5 h-5 rounded-md border border-black/15"
+                            style={{ backgroundColor: accent.hex }}
+                            title={`Accent: ${accent.hex}`}
                           />
                         </div>
 
@@ -622,7 +666,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             type="button"
                             aria-label={`Delete ${cat.name} category`}
                             onClick={() => handleDeleteCustomCategory(cat.id, cat.name)}
-                            className="p-1.5 text-[var(--muted)] hover:text-red-600 rounded-lg hover:bg-red-50 transition-colors cursor-pointer"
+                            className="p-1.5 text-[var(--muted)] hover:text-[var(--red)] rounded-lg hover:bg-[var(--red-soft)] transition-colors cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -771,7 +815,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         max={50}
                         value={dailyGoal.target}
                         onChange={(e) => dailyGoal.setTarget(Number(e.target.value))}
-                        className="w-20 px-3 py-1.5 text-sm font-semibold tabular-nums bg-[#fafbf7] text-[var(--ink)] border border-[#dce1d5] rounded-[9px] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+                        className="w-20 px-3 py-1.5 text-sm font-semibold tabular-nums bg-[var(--input-bg)] text-[var(--ink)] border border-[var(--line)] rounded-[9px] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
                       />
                     </div>
                   )}
@@ -832,7 +876,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       variant="secondary"
                       size="md"
                       onClick={onSignOut}
-                      className="text-red-600 border-red-200 hover:bg-red-50 shrink-0"
+                      className="text-[var(--red)] border-[var(--red)]/30 hover:bg-[var(--red-soft)] shrink-0"
                     >
                       <LogOut className="w-4 h-4 mr-1.5" /> Sign Out
                     </Button>

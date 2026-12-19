@@ -154,7 +154,7 @@ export const ListView: React.FC<ListViewProps> = ({
                   className={`flex items-start gap-3 px-3.5 py-3 rounded-[13px] bg-[var(--surface)] border transition-all cursor-pointer hover:shadow-[0_4px_14px_rgba(43,64,30,0.03)] ${
                     isSelected
                       ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]/25'
-                      : 'border-[#e9ebe2] hover:border-[var(--ring-orbit)]'
+                      : 'border-[var(--line)] hover:border-[var(--ring-orbit)]'
                   }`}
                 >
                   {onToggleTask ? (
@@ -176,7 +176,7 @@ export const ListView: React.FC<ListViewProps> = ({
                           ? 'bg-[var(--done-fill)] text-[var(--lime-ink)] animate-momentum-pop'
                           : isOverdue
                             ? 'border-[1.7px] border-[var(--red)]/70 hover:bg-[var(--red-soft)]'
-                            : 'border-[1.7px] border-[#c8d0bf] hover:border-[var(--ring-fill)] hover:bg-[var(--ring-center)]'
+                            : 'border-[1.7px] border-[var(--line-strong)] hover:border-[var(--ring-fill)] hover:bg-[var(--ring-center)]'
                       }`}
                     >
                       {isCompleted ? (

@@ -3,49 +3,83 @@ import { Link } from 'react-router-dom';
 import { Button, Badge, Card, Input } from '../../components/ui';
 import { CheckCircle2, Clock, AlertCircle, ArrowLeft, ChevronRight } from 'lucide-react';
 
-export type AccentCandidate = 'blue' | 'indigo' | 'green';
+export type AccentCandidate = 'blue' | 'indigo' | 'green' | 'ocean' | 'obsidian';
 
-export const ACCENTS: { id: AccentCandidate; name: string; hex: string; bgHex: string; desc: string }[] = [
+const VALID_ACCENT_IDS = new Set<AccentCandidate>(['blue', 'indigo', 'green', 'ocean', 'obsidian']);
+
+export const ACCENTS: {
+  id: AccentCandidate;
+  name: string;
+  hex: string;
+  bgHex: string;
+  canvasHex: string;
+  surfaceHex: string;
+  desc: string;
+}[] = [
   {
     id: 'blue',
     name: 'Chartreuse Sage',
     hex: '#cef66c',
-    bgHex: '#edf8d9',
-    desc: 'Vibrant sunlit lime with deep forest ink on warm ivory-sage.',
+    bgHex: '#dff2b1',
+    canvasHex: '#f7f8f2',
+    surfaceHex: '#ffffff',
+    desc: 'Sunlit ivory-sage canvas, crisp white cards, matcha hero, and chartreuse CTAs.',
   },
   {
     id: 'indigo',
-    name: 'Periwinkle Lavender',
-    hex: '#d8d4fb',
-    bgHex: '#efedf9',
-    desc: 'Soft reflective lavender paired with calm plum-slate typography.',
+    name: 'Midnight Lavender',
+    hex: '#cfc6ff',
+    bgHex: '#dfd9fe',
+    canvasHex: '#f1eff8',
+    surfaceHex: '#fdfcff',
+    desc: 'Cool twilight-mist canvas, violet hero wash, and butter-cream focus card.',
   },
   {
     id: 'green',
-    name: 'Apricot Meadow',
-    hex: '#ffd9a0',
-    bgHex: '#fdf2e3',
-    desc: 'Warm sunlit peach-cream emphasizing gentle, steady execution.',
+    name: 'Terracotta Linen',
+    hex: '#ffc799',
+    bgHex: '#f9e1ca',
+    canvasHex: '#f8f2e9',
+    surfaceHex: '#fffdf9',
+    desc: 'Warm biscuit-linen ground, espresso ink, clay hero, and dusty sage accents.',
+  },
+  {
+    id: 'ocean',
+    name: 'Coastal Mist',
+    hex: '#92eae1',
+    bgHex: '#d0f2ee',
+    canvasHex: '#edf5f5',
+    surfaceHex: '#fbffff',
+    desc: 'Airy Scandinavian sea-glass ground, deep slate ink, and lagoon-aqua accents.',
+  },
+  {
+    id: 'obsidian',
+    name: 'Forest Night',
+    hex: '#c8f366',
+    bgHex: '#202e1a',
+    canvasHex: '#111510',
+    surfaceHex: '#1b2219',
+    desc: 'Calm botanical dark mode with pine-charcoal surfaces and luminous lime accents.',
   },
 ];
 
 const SURFACE_TOKENS = [
-  { token: '--canvas', label: 'Ivory Sage', desc: 'Main page ground & topbar' },
-  { token: '--rail', label: 'Soft Meadow', desc: 'Workspace & inset surfaces' },
-  { token: '--surface', label: 'Pure White', desc: 'Sidebar, cards & task rows' },
-  { token: '--line', label: 'Olive Hairline', desc: '1px structural borders' },
+  { token: '--canvas', label: 'Canvas', desc: 'Main page ground & topbar' },
+  { token: '--rail', label: 'Inset Rail', desc: 'Workspace & inset surfaces' },
+  { token: '--surface', label: 'Card Surface', desc: 'Sidebar, cards & task rows' },
+  { token: '--hero', label: 'Hero Wash', desc: 'Daily progress spotlight' },
 ];
 
 export const StyleLab: React.FC = () => {
   const [activeAccent, setActiveAccent] = useState<AccentCandidate>(() => {
     try {
-      const saved = localStorage.getItem('vido_accent');
-      if (saved === 'blue' || saved === 'indigo' || saved === 'green') return saved;
+      const saved = localStorage.getItem('vido_accent') as AccentCandidate;
+      if (saved && VALID_ACCENT_IDS.has(saved)) return saved;
     } catch {
       // Ignore storage errors
     }
-    const attr = document.documentElement.getAttribute('data-accent');
-    return attr === 'blue' || attr === 'indigo' || attr === 'green' ? attr : 'blue';
+    const attr = document.documentElement.getAttribute('data-accent') as AccentCandidate;
+    return attr && VALID_ACCENT_IDS.has(attr) ? attr : 'blue';
   });
 
   useEffect(() => {

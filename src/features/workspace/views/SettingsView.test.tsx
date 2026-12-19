@@ -27,8 +27,10 @@ describe('SettingsView', () => {
     fireEvent.click(screen.getByRole('tab', { name: /theme & appearance/i }));
     expect(screen.getByRole('heading', { name: /appearance & themes/i })).toBeInTheDocument();
     expect(screen.getByText('Chartreuse Sage')).toBeInTheDocument();
-    expect(screen.getByText('Periwinkle Lavender')).toBeInTheDocument();
-    expect(screen.getByText('Apricot Meadow')).toBeInTheDocument();
+    expect(screen.getByText('Midnight Lavender')).toBeInTheDocument();
+    expect(screen.getByText('Terracotta Linen')).toBeInTheDocument();
+    expect(screen.getByText('Coastal Mist')).toBeInTheDocument();
+    expect(screen.getByText('Forest Night')).toBeInTheDocument();
 
     // Switch to Personalised Categories tab
     fireEvent.click(screen.getByRole('tab', { name: /personalised categories/i }));

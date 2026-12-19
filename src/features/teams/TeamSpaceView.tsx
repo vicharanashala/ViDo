@@ -576,7 +576,7 @@ export const TeamSpaceView: React.FC<TeamSpaceViewProps> = ({
                       className={`w-full text-left px-3.5 py-3 rounded-[13px] bg-[var(--surface)] border transition-all cursor-pointer flex items-start gap-3 hover:shadow-[0_4px_14px_rgba(43,64,30,0.03)] ${
                         isSelected
                           ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]/25'
-                          : 'border-[#e9ebe2] hover:border-[var(--ring-orbit)]'
+                          : 'border-[var(--line)] hover:border-[var(--ring-orbit)]'
                       }`}
                     >
                       {canUpdateRow ? (
@@ -604,7 +604,7 @@ export const TeamSpaceView: React.FC<TeamSpaceViewProps> = ({
                           className={`mt-0.5 shrink-0 w-[22px] h-[22px] rounded-[7px] flex items-center justify-center transition-all cursor-pointer ${
                             isCompleted
                               ? 'bg-[var(--done-fill)] text-[var(--lime-ink)] animate-momentum-pop'
-                              : 'border-[1.7px] border-[#c8d0bf] hover:border-[var(--ring-fill)] hover:bg-[var(--ring-center)]'
+                              : 'border-[1.7px] border-[var(--line-strong)] hover:border-[var(--ring-fill)] hover:bg-[var(--ring-center)]'
                           }`}
                         >
                           {isCompleted && <CheckCircle2 className="w-3.5 h-3.5 stroke-[2.5]" />}

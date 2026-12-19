@@ -3,11 +3,15 @@ import React from 'react';
 import App from './App';
 import './index.css';
 
-// Restore persisted accent theme before first paint
+const VALID_ACCENTS = new Set(['blue', 'indigo', 'green', 'ocean', 'obsidian']);
+
+// Restore persisted theme before first paint
 try {
   const saved = localStorage.getItem('vido_accent');
-  const valid = saved === 'blue' || saved === 'indigo' || saved === 'green' ? saved : 'blue';
-  document.documentElement.setAttribute('data-accent', valid);
+  document.documentElement.setAttribute(
+    'data-accent',
+    saved && VALID_ACCENTS.has(saved) ? saved : 'blue'
+  );
 } catch {
   document.documentElement.setAttribute('data-accent', 'blue');
 }

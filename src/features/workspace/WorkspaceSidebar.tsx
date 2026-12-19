@@ -141,7 +141,7 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
               >
                 ✓
               </span>
-              <span className="font-display font-extrabold text-[22px] tracking-[-0.04em] text-[#252f1e] leading-none">
+              <span className="font-display font-extrabold text-[22px] tracking-[-0.04em] text-[var(--ink)] leading-none">
                 ViDo<span className="text-[var(--dot-olive)]">.</span>
               </span>
             </Link>
@@ -185,7 +185,7 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
         >
           <div>
             {!collapsed && (
-              <p className="px-2.5 mb-1.5 text-[11px] font-extrabold uppercase tracking-[1.4px] text-[#8b9385]">
+              <p className="px-2.5 mb-1.5 text-[11px] font-extrabold uppercase tracking-[1.4px] text-[var(--faint)]">
                 Workspace
               </p>
             )}
@@ -205,7 +205,7 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                     } py-2 rounded-[10px] text-[13.5px] transition-colors ${
                       active
                         ? 'bg-[var(--accent-soft)] text-[var(--accent-ink)] font-bold'
-                        : 'text-[#626b5d] hover:bg-[var(--surface-hover)] hover:text-[var(--ink)] font-semibold'
+                        : 'text-[var(--muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink)] font-semibold'
                     }`}
                   >
                     <span className="flex items-center gap-2.5 min-w-0">
@@ -225,7 +225,7 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                               ? 'bg-[var(--accent-badge)] text-[var(--accent-ink)]'
                               : item.danger
                                 ? 'bg-[var(--amber-soft)] text-[var(--amber)]'
-                                : 'bg-[#e8ebdf] text-[var(--muted)]'
+                                : 'bg-[var(--badge-muted)] text-[var(--muted)]'
                         }`}
                       >
                         {item.count}
@@ -241,7 +241,7 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
           <div>
             {!collapsed && (
               <div className="flex items-center justify-between px-2.5 mb-1.5">
-                <p className="text-[11px] font-extrabold uppercase tracking-[1.4px] text-[#8b9385]">
+                <p className="text-[11px] font-extrabold uppercase tracking-[1.4px] text-[var(--faint)]">
                   Teams
                 </p>
                 {onCreateTeamClick && (
@@ -296,7 +296,7 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                       } py-2 rounded-[10px] text-[13.5px] transition-colors ${
                         active
                           ? 'bg-[var(--accent-soft)] text-[var(--accent-ink)] font-bold'
-                          : 'text-[#626b5d] hover:bg-[var(--surface-hover)] hover:text-[var(--ink)] font-semibold'
+                          : 'text-[var(--muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink)] font-semibold'
                       }`}
                     >
                       {collapsed ? (
@@ -410,7 +410,7 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
           aria-label="Workspace navigation drawer"
         >
           <div
-            className="fixed inset-0 bg-[#25301d]/45 backdrop-blur-[2px]"
+            className="fixed inset-0 bg-black/45 backdrop-blur-[2px]"
             onClick={onCloseMobile}
             aria-hidden="true"
           />

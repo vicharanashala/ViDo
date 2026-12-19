@@ -13,8 +13,10 @@ describe('StyleLab', () => {
 
     expect(screen.getByRole('heading', { name: /ViDo Theme & Accent Lab/i })).toBeInTheDocument();
     expect(screen.getByText('Chartreuse Sage')).toBeInTheDocument();
-    expect(screen.getByText('Periwinkle Lavender')).toBeInTheDocument();
-    expect(screen.getByText('Apricot Meadow')).toBeInTheDocument();
+    expect(screen.getByText('Midnight Lavender')).toBeInTheDocument();
+    expect(screen.getByText('Terracotta Linen')).toBeInTheDocument();
+    expect(screen.getByText('Coastal Mist')).toBeInTheDocument();
+    expect(screen.getByText('Forest Night')).toBeInTheDocument();
   });
 
   it('switches active accent theme on selection and persists it', () => {
@@ -31,6 +33,14 @@ describe('StyleLab', () => {
     fireEvent.click(screen.getByTestId('accent-card-indigo'));
     expect(document.documentElement.getAttribute('data-accent')).toBe('indigo');
     expect(localStorage.getItem('vido_accent')).toBe('indigo');
+
+    fireEvent.click(screen.getByTestId('accent-card-ocean'));
+    expect(document.documentElement.getAttribute('data-accent')).toBe('ocean');
+    expect(localStorage.getItem('vido_accent')).toBe('ocean');
+
+    fireEvent.click(screen.getByTestId('accent-card-obsidian'));
+    expect(document.documentElement.getAttribute('data-accent')).toBe('obsidian');
+    expect(localStorage.getItem('vido_accent')).toBe('obsidian');
 
     fireEvent.click(screen.getByTestId('accent-card-green'));
     expect(document.documentElement.getAttribute('data-accent')).toBe('green');

@@ -367,7 +367,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         {/* Greeting Row (Momentum .greeting) */}
         <div className="flex items-start justify-between gap-6 mb-7">
           <div className="min-w-0">
-            <p className="text-[12px] sm:text-[13px] font-bold uppercase tracking-[1px] text-[#78836c]">
+            <p className="text-[12px] sm:text-[13px] font-bold uppercase tracking-[1px] text-[var(--muted)]">
               {dateEyebrow}
             </p>
             <h1 className="font-display font-extrabold text-[clamp(30px,3.5vw,42px)] leading-[1.12] tracking-[-1.8px] text-[var(--ink)] mt-1">
@@ -476,7 +476,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <h2 className="font-display font-bold text-[22px] tracking-[-0.6px] text-[var(--ink)]">
                     {sectionHeading}
                   </h2>
-                  <span className="text-[12px] font-bold tabular-nums px-2 py-0.5 rounded-[7px] bg-[#e8ebdf] text-[var(--muted)]">
+                  <span className="text-[12px] font-bold tabular-nums px-2 py-0.5 rounded-[7px] bg-[var(--badge-muted)] text-[var(--muted)]">
                     {filteredTasks.length}
                   </span>
                   {selectedDateStr && (
@@ -503,7 +503,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <button
                     type="button"
                     onClick={cycleSort}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[9px] text-[13px] font-semibold bg-[var(--surface)] border border-[var(--line)] text-[#5e6856] hover:border-[var(--line-strong)] hover:text-[var(--ink)] cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[9px] text-[13px] font-semibold bg-[var(--surface)] border border-[var(--line)] text-[var(--muted)] hover:border-[var(--line-strong)] hover:text-[var(--ink)] cursor-pointer"
                   >
                     <ArrowUpDown className="w-3.5 h-3.5" />
                     <span>
@@ -522,7 +522,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <div
                   role="tablist"
                   aria-label="Filter tasks by status"
-                  className="inline-flex flex-wrap items-center gap-1 p-1 rounded-[12px] bg-[#eef0e6]"
+                  className="inline-flex flex-wrap items-center gap-1 p-1 rounded-[12px] bg-[var(--pill-track)]"
                 >
                   {statusTabs.map((tab) => {
                     const active = !selectedDateStr && statusFilter === tab.id;
@@ -538,8 +538,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         }}
                         className={`px-3 py-1.5 rounded-[9px] text-[13px] font-semibold transition-all cursor-pointer ${
                           active
-                            ? 'bg-[var(--surface)] text-[#34452a] border border-[#e1e5d8] shadow-[0_2px_3px_rgba(0,0,0,0.02)]'
-                            : 'text-[#747c6c] hover:text-[var(--ink)] hover:bg-[#edefe6] border border-transparent'
+                            ? 'bg-[var(--surface)] text-[var(--ink)] border border-[var(--line)] shadow-[0_2px_3px_rgba(0,0,0,0.04)]'
+                            : 'text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] border border-transparent'
                         }`}
                       >
                         {tab.label}
@@ -557,7 +557,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     className={`px-2.5 py-1 rounded-[7px] text-xs font-semibold transition-colors cursor-pointer ${
                       selectedCategory === 'all'
                         ? 'bg-[var(--accent-soft)] text-[var(--accent-ink)]'
-                        : 'text-[var(--muted)] hover:bg-[#edefe6]'
+                        : 'text-[var(--muted)] hover:bg-[var(--surface-hover)]'
                     }`}
                   >
                     All lists
@@ -576,7 +576,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[7px] text-xs font-semibold capitalize transition-colors cursor-pointer ${
                           active
                             ? 'bg-[var(--surface)] text-[var(--ink)] border border-[var(--line-strong)]'
-                            : 'text-[var(--muted)] hover:bg-[#edefe6] border border-transparent'
+                            : 'text-[var(--muted)] hover:bg-[var(--surface-hover)] border border-transparent'
                         }`}
                       >
                         <span
@@ -593,7 +593,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
               {/* Momentum Task Rows */}
               {filteredTasks.length === 0 ? (
-                <div className="py-12 px-6 text-center rounded-[13px] border border-dashed border-[#d8ded0] bg-[var(--surface)]/60 space-y-2">
+                <div className="py-12 px-6 text-center rounded-[13px] border border-dashed border-[var(--line-strong)] bg-[var(--surface)]/60 space-y-2">
                   <Inbox className="w-8 h-8 mx-auto text-[var(--faint)]" />
                   <p className="text-sm font-semibold text-[var(--ink)]">
                     No tasks here yet.
@@ -637,7 +637,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         className={`group flex items-center gap-3.5 min-h-[72px] px-4 py-3 rounded-[13px] bg-[var(--surface)] border transition-all duration-150 cursor-pointer hover:shadow-[0_4px_14px_rgba(43,64,30,0.03)] ${
                           isSelected
                             ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]/25'
-                            : 'border-[#e9ebe2] hover:border-[var(--ring-orbit)]'
+                            : 'border-[var(--line)] hover:border-[var(--ring-orbit)]'
                         }`}
                       >
                         {/* Rounded-Square Checkbox (Momentum .check) */}
@@ -657,7 +657,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                           className={`w-[25px] h-[25px] rounded-[8px] shrink-0 flex items-center justify-center transition-all cursor-pointer ${
                             isCompleted
                               ? 'bg-[var(--done-fill)] text-[var(--lime-ink)] animate-momentum-pop'
-                              : 'border-[1.7px] border-[#c8d0bf] hover:border-[var(--ring-fill)] hover:bg-[var(--ring-center)]'
+                              : 'border-[1.7px] border-[var(--line-strong)] hover:border-[var(--ring-fill)] hover:bg-[var(--ring-center)]'
                           }`}
                         >
                           {isCompleted && <Check className="w-3.5 h-3.5 stroke-[3]" />}
@@ -668,7 +668,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                           <div
                             className={`text-[15px] font-bold leading-snug truncate ${
                               isCompleted
-                                ? 'line-through text-[#8c9387]'
+                                ? 'line-through text-[var(--faint)]'
                                 : 'text-[var(--ink)]'
                             }`}
                           >
@@ -713,7 +713,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                             </span>
                           )}
                           <span
-                            className="text-[#a4aa9e] group-hover:text-[var(--ink)] px-1 text-base leading-none"
+                            className="text-[var(--faint)] group-hover:text-[var(--ink)] px-1 text-base leading-none"
                             aria-hidden="true"
                           >
                             ···
@@ -729,7 +729,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               {onCreateTask && statusFilter !== 'completed' && (
                 <form
                   onSubmit={handleQuickAdd}
-                  className="flex items-center gap-2.5 px-4 py-2.5 rounded-[12px] border-[1.5px] border-dashed border-[#d3dacb] focus-within:border-[#9cb67c] bg-transparent transition-colors mt-3"
+                  className="flex items-center gap-2.5 px-4 py-2.5 rounded-[12px] border-[1.5px] border-dashed border-[var(--line-strong)] focus-within:border-[var(--accent)] bg-transparent transition-colors mt-3"
                 >
                   <Plus className="w-4 h-4 text-[var(--faint)] shrink-0" />
                   <input
@@ -788,13 +788,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
                           ? 'bg-[var(--lime)] text-[var(--lime-ink)]'
                           : isToday
                             ? 'text-[var(--ink)] shadow-[inset_0_0_0_1px_var(--cal-ring)] hover:bg-[var(--cal-hover)]'
-                            : 'text-[#858b7c] hover:bg-[var(--cal-hover)]'
+                            : 'text-[var(--faint)] hover:bg-[var(--cal-hover)]'
                       }`}
                     >
                       <span className="text-[11px] font-semibold">{wd.dayLabel}</span>
                       <strong
                         className={`text-[13px] tabular-nums mt-0.5 ${
-                          isActive ? 'text-[var(--lime-ink)]' : 'text-[#4f5849]'
+                          isActive ? 'text-[var(--lime-ink)]' : 'text-[var(--ink)]'
                         }`}
                       >
                         {wd.dayNum}
@@ -869,7 +869,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       <p className="text-[11px] text-[var(--muted)]">Daily goal</p>
                     </div>
                   </div>
-                  <div className="w-full h-1.5 rounded-[8px] bg-[#edf0e6] overflow-hidden">
+                  <div className="w-full h-1.5 rounded-[8px] bg-[var(--pill-track)] overflow-hidden">
                     <div
                       className="h-full rounded-[8px] bg-[var(--goal-fill)] transition-[width] duration-500"
                       style={{ width: `${dailyGoalPct}%` }}
@@ -881,7 +881,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
             {/* 3. Soft Lavender Focus Tip Card (Momentum .focus) */}
             <div className="rounded-[19px] bg-[var(--lavender)] border border-[var(--lavender-line)] p-5 flex items-start gap-3">
-              <span className="w-8 h-8 rounded-[9px] bg-[var(--lavender-icon)] text-[#7364a5] flex items-center justify-center shrink-0">
+              <span className="w-8 h-8 rounded-[9px] bg-[var(--lavender-icon)] text-[var(--lavender-ink)] flex items-center justify-center shrink-0">
                 <Sparkles className="w-4 h-4" />
               </span>
               <div className="min-w-0">
@@ -906,7 +906,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           aria-label={`Inspect task: ${selectedTask.title}`}
         >
           <div
-            className="fixed inset-0 bg-[#25301d]/35 backdrop-blur-[2px]"
+            className="fixed inset-0 bg-black/40 backdrop-blur-[2px]"
             onClick={() => setInspectorOpen(false)}
             aria-hidden="true"
           />
