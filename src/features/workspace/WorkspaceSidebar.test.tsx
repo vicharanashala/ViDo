@@ -21,6 +21,7 @@ describe('WorkspaceSidebar', () => {
           basePath="/preview"
           user={{ id: 'demo-user-uid', name: 'Demo User', email: 'demo@vido.app' }}
           counts={defaultCounts}
+          onOpenSettings={vi.fn()}
         />
       </MemoryRouter>
     );
@@ -38,7 +39,7 @@ describe('WorkspaceSidebar', () => {
     expect(screen.getByText('Small steps, big things.')).toBeInTheDocument();
   });
 
-  it('triggers onOpenSettings when Settings or profile card is clicked', () => {
+  it('renders a single Settings button showing the user name', () => {
     const onOpenSettings = vi.fn();
     render(
       <MemoryRouter>
@@ -52,11 +53,10 @@ describe('WorkspaceSidebar', () => {
       </MemoryRouter>
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /settings/i }));
+    const settingsButtons = screen.getAllByRole('button', { name: /demo user settings/i });
+    expect(settingsButtons).toHaveLength(1);
+    fireEvent.click(settingsButtons[0]);
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
-
-    fireEvent.click(screen.getByRole('button', { name: /demo user/i }));
-    expect(onOpenSettings).toHaveBeenCalledTimes(2);
   });
 
   it('renders teams and triggers create team callback', () => {

@@ -179,36 +179,10 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
           )}
         </div>
 
-        {/* Workspace Profile Card (Momentum .workspace) */}
-        {!collapsed && (
-          <div className="px-5 mt-5 mb-5">
-            <button
-              type="button"
-              onClick={() => {
-                onOpenSettings?.();
-                if (mobile) onCloseMobile?.();
-              }}
-              className="w-full flex items-center gap-3 p-2.5 rounded-[13px] bg-[var(--rail)] border border-[#edf0e8] hover:border-[var(--line)] text-left transition-colors cursor-pointer"
-            >
-              <span className="w-[36px] h-[36px] rounded-[11px] bg-[var(--avatar-bg)] text-[var(--avatar-ink)] font-extrabold text-sm flex items-center justify-center shrink-0">
-                {userInitial}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-[13px] font-bold text-[var(--ink)] truncate leading-tight">
-                  {userName}
-                </span>
-                <span className="block text-[11px] text-[var(--muted)] truncate mt-0.5 leading-tight">
-                  {isPreview ? 'Sample workspace' : 'Personal workspace'}
-                </span>
-              </span>
-            </button>
-          </div>
-        )}
-
         {/* Scrollable Navigation */}
         <nav
           aria-label="Workspace navigation"
-          className="flex-1 overflow-y-auto px-3.5 pb-4 space-y-5 workspace-sidebar-scrollbar"
+          className="flex-1 overflow-y-auto px-3.5 pt-4 pb-4 space-y-5 workspace-sidebar-scrollbar"
         >
           <div>
             {!collapsed && (
@@ -378,13 +352,28 @@ export const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                   onOpenSettings();
                   if (mobile) onCloseMobile?.();
                 }}
-                title={collapsed ? 'Settings' : undefined}
-                className={`flex items-center ${
-                  collapsed ? 'justify-center' : 'gap-2.5 px-3'
-                } py-1.5 rounded-[9px] text-[12.5px] font-semibold text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer`}
+                aria-label={`${userName} settings`}
+                title={collapsed ? `${userName} · Settings` : undefined}
+                className={`w-full flex items-center ${
+                  collapsed ? 'justify-center p-1.5' : 'gap-2.5 px-2.5 py-2'
+                } rounded-[12px] bg-[var(--rail)] border border-[var(--line)] hover:border-[var(--line-strong)] hover:bg-[var(--surface-hover)] text-left transition-colors cursor-pointer mt-1`}
               >
-                <Settings className="w-3.5 h-3.5 shrink-0" />
-                {!collapsed && <span>Settings</span>}
+                <span className="w-8 h-8 rounded-[9px] bg-[var(--avatar-bg)] text-[var(--avatar-ink)] font-extrabold text-xs flex items-center justify-center shrink-0">
+                  {userInitial}
+                </span>
+                {!collapsed && (
+                  <>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[13px] font-bold text-[var(--ink)] truncate leading-tight">
+                        {userName}
+                      </span>
+                      <span className="block text-[11px] text-[var(--muted)] leading-tight mt-0.5">
+                        Settings
+                      </span>
+                    </span>
+                    <Settings className="w-3.5 h-3.5 text-[var(--faint)] shrink-0" />
+                  </>
+                )}
               </button>
             )}
 
