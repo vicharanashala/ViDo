@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Button, Input, DatePicker, TimePicker, useFocusTrap } from '../../components/ui';
+import { Button, Input, DatePicker, TimePicker, Select, useFocusTrap } from '../../components/ui';
 import { SampleTask } from '../../data/sampleTasks';
 import { DEFAULT_CATEGORIES, type UserCategory } from '../../data/categories';
 import { X, Tag, CheckCircle2, AlertCircle, Plus } from 'lucide-react';
@@ -357,39 +357,43 @@ export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({
                   </Button>
                 </div>
               ) : (
-                <select
+                <Select
                   id="create-task-category"
                   value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-[var(--surface)] text-[var(--ink)] border border-[var(--line)] rounded-lg focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
-                >
-                  {categories.map((cat) => (
-                    <option key={cat.id} value={cat.id}>
-                      {cat.name} {cat.isCustom ? '★' : ''}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setCategory}
+                  options={categories.map((cat) => ({
+                    value: cat.id,
+                    label: cat.name,
+                    dotColor:
+                      cat.color ||
+                      (cat.id === 'work'
+                        ? 'var(--cat-work)'
+                        : cat.id === 'personal'
+                          ? 'var(--cat-personal)'
+                          : cat.id === 'learning'
+                            ? 'var(--cat-learning)'
+                            : cat.id === 'wellness'
+                              ? 'var(--cat-wellness)'
+                              : 'var(--accent)'),
+                    suffix: cat.isCustom ? '★' : undefined,
+                  }))}
+                />
               )}
             </div>
 
             <div>
-              <label
-                htmlFor="create-task-priority"
-                className="block text-xs font-semibold text-[var(--muted)] mb-1.5"
-              >
-                Priority Level
-              </label>
-              <select
+              <Select<'high' | 'medium' | 'low' | ''>
                 id="create-task-priority"
+                label="Priority Level"
                 value={priority}
-                onChange={(e) => setPriority(e.target.value as 'high' | 'medium' | 'low' | '')}
-                className="w-full px-3 py-2 text-sm bg-[var(--surface)] text-[var(--ink)] border border-[var(--line)] rounded-lg focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
-              >
-                <option value="">None</option>
-                <option value="low">Low</option>
-                <option value="medium">Medium</option>
-                <option value="high">High</option>
-              </select>
+                onChange={setPriority}
+                options={[
+                  { value: '', label: 'None', dotColor: 'var(--faint)' },
+                  { value: 'low', label: 'Low', dotColor: 'var(--accent)' },
+                  { value: 'medium', label: 'Medium', dotColor: 'var(--amber)' },
+                  { value: 'high', label: 'High', dotColor: 'var(--red)' },
+                ]}
+              />
             </div>
           </div>
 
