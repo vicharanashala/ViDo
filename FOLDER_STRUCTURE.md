@@ -29,7 +29,7 @@ ViDo/
 │   │   ├── style-lab/       # Theme, accent palette, and visual lab (/style-lab route)
 │   │   └── workspace/       # Dashboard shell for the live app (/workspace) and demo (/preview)
 │   │       └── views/       # Subroute view components (Home, Today, Upcoming, etc.)
-│   ├── lib/                 # Auth request headers and user API stores (tasks, calendar, categories, targets)
+│   ├── lib/                 # Auth request headers, user API stores, and optional plugin preferences (pluginPreferences.ts)
 │   ├── test/                # Global test setup and environment configuration
 │   ├── App.tsx              # Central client-side routing
 │   ├── index.css            # Global CSS variables, theme variables, and Tailwind v4 setup

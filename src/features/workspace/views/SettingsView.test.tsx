@@ -155,4 +155,21 @@ describe('SettingsView', () => {
     fireEvent.click(deleteBtn);
     expect(handleDeleteCat).toHaveBeenCalledWith('fitness');
   });
+
+  it('toggles the optional Daily Goal plugin and persists its target', () => {
+    localStorage.clear();
+    render(<SettingsView isPreview={true} initialSection="preferences" />);
+
+    const toggle = screen.getByRole('switch', { name: /enable daily goal plugin/i });
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    expect(screen.queryByLabelText(/daily target/i)).not.toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    expect(localStorage.getItem('vido_plugin_daily_goal')).toBe('true');
+
+    const targetInput = screen.getByLabelText(/daily target/i);
+    fireEvent.change(targetInput, { target: { value: '8' } });
+    expect(localStorage.getItem('vido_plugin_daily_goal_target')).toBe('8');
+  });
 });

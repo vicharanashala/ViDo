@@ -23,6 +23,7 @@ import {
   getTodayDateString,
   getCurrentTimeString,
 } from '../../../utils/dateUtils';
+import { useDailyGoalPlugin } from '../../../lib/pluginPreferences';
 
 export interface HomeViewProps {
   isPreview?: boolean;
@@ -175,8 +176,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const completionPct =
     todayTotalCount > 0 ? Math.round((todayDoneCount / todayTotalCount) * 100) : 0;
 
+  const dailyGoal = useDailyGoalPlugin();
   const totalCompleted = nonArchived.filter((t) => t.state === 'completed').length;
-  const dailyGoalTarget = Math.max(5, Math.min(8, todayTotalCount || 5));
+  const dailyGoalTarget = dailyGoal.target;
   const dailyGoalPct = Math.min(100, Math.round((todayDoneCount / dailyGoalTarget) * 100));
 
   const counts = useMemo(() => {
@@ -849,30 +851,32 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 </span>
               </div>
 
-              <div className="pt-3.5 border-t border-[var(--line)] space-y-2.5">
-                <div className="flex items-center gap-3">
-                  <span className="w-[35px] h-[35px] rounded-[10px] bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center shrink-0">
-                    <Check className="w-4 h-4 stroke-[2.5]" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[13px] font-bold text-[var(--ink)] tabular-nums">
-                        {todayDoneCount} / {dailyGoalTarget}
-                      </span>
-                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-[5px] bg-[var(--accent-soft)] text-[var(--accent)]">
-                        {dailyGoalPct >= 100 ? 'Goal met' : 'In progress'}
-                      </span>
+              {dailyGoal.enabled && (
+                <div className="pt-3.5 border-t border-[var(--line)] space-y-2.5">
+                  <div className="flex items-center gap-3">
+                    <span className="w-[35px] h-[35px] rounded-[10px] bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center shrink-0">
+                      <Check className="w-4 h-4 stroke-[2.5]" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[13px] font-bold text-[var(--ink)] tabular-nums">
+                          {todayDoneCount} / {dailyGoalTarget}
+                        </span>
+                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-[5px] bg-[var(--accent-soft)] text-[var(--accent)]">
+                          {dailyGoalPct >= 100 ? 'Goal met' : 'In progress'}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[var(--muted)]">Daily goal</p>
                     </div>
-                    <p className="text-[11px] text-[var(--muted)]">Daily goal</p>
+                  </div>
+                  <div className="w-full h-1.5 rounded-[8px] bg-[#edf0e6] overflow-hidden">
+                    <div
+                      className="h-full rounded-[8px] bg-[var(--goal-fill)] transition-[width] duration-500"
+                      style={{ width: `${dailyGoalPct}%` }}
+                    />
                   </div>
                 </div>
-                <div className="w-full h-1.5 rounded-[8px] bg-[#edf0e6] overflow-hidden">
-                  <div
-                    className="h-full rounded-[8px] bg-[var(--goal-fill)] transition-[width] duration-500"
-                    style={{ width: `${dailyGoalPct}%` }}
-                  />
-                </div>
-              </div>
+              )}
             </div>
 
             {/* 3. Soft Lavender Focus Tip Card (Momentum .focus) */}

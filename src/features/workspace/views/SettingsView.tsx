@@ -19,6 +19,7 @@ import {
   CATEGORY_COLOR_OPTIONS,
   type UserCategory,
 } from '../../../data/categories';
+import { useDailyGoalPlugin } from '../../../lib/pluginPreferences';
 
 export type AccentCandidate = 'blue' | 'indigo' | 'green';
 
@@ -140,7 +141,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [displayName, setDisplayName] = useState(user?.name || 'Demo User');
   const [profileSaved, setProfileSaved] = useState(false);
 
-  // Preference state
+  // Preference & Plugin state
+  const dailyGoal = useDailyGoalPlugin();
   const [defaultCategory, setDefaultCategory] = useState<string>(() => {
     try {
       const saved = localStorage.getItem('vido_pref_category');
@@ -712,6 +714,69 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </Button>
                 </div>
               </form>
+
+              {/* Optional Plugins */}
+              <div className="p-6 rounded-2xl border border-[var(--line)] bg-[var(--surface)] space-y-4">
+                <div>
+                  <h3 className="font-display text-base font-bold text-[var(--ink)]">
+                    Optional Plugins
+                  </h3>
+                  <p className="text-xs text-[var(--muted)] mt-0.5">
+                    Enable lightweight extras only when you want them on your dashboard.
+                  </p>
+                </div>
+
+                <div className="pt-3 border-t border-[var(--line)] space-y-4">
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-[var(--ink)]">Daily Goal</p>
+                      <p className="text-xs text-[var(--muted)] mt-0.5 leading-relaxed">
+                        Show a daily completion target and progress bar inside the Your momentum panel on the Dashboard.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={dailyGoal.enabled}
+                      aria-label="Enable Daily Goal plugin"
+                      onClick={() => dailyGoal.setEnabled(!dailyGoal.enabled)}
+                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
+                        dailyGoal.enabled
+                          ? 'bg-[var(--lime)] border-[var(--accent)]/40'
+                          : 'bg-[var(--rail)] border-[var(--line-strong)]'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 rounded-full transition-transform ${
+                          dailyGoal.enabled
+                            ? 'translate-x-6 bg-[var(--lime-ink)]'
+                            : 'translate-x-1 bg-[var(--muted)]'
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  {dailyGoal.enabled && (
+                    <div className="flex flex-wrap items-center gap-3 pt-1">
+                      <label
+                        htmlFor="plugin-daily-goal-target"
+                        className="text-xs font-semibold text-[var(--muted)]"
+                      >
+                        Daily target (tasks)
+                      </label>
+                      <input
+                        id="plugin-daily-goal-target"
+                        type="number"
+                        min={1}
+                        max={50}
+                        value={dailyGoal.target}
+                        onChange={(e) => dailyGoal.setTarget(Number(e.target.value))}
+                        className="w-20 px-3 py-1.5 text-sm font-semibold tabular-nums bg-[#fafbf7] text-[var(--ink)] border border-[#dce1d5] rounded-[9px] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+                      />
+                    </div>
+                  )}
+                </div>
+              </div>
             </section>
           )}
 
