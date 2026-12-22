@@ -8,6 +8,7 @@ import {
   History,
   Lock,
   Plus,
+  Trash2,
   Users,
   AlertCircle,
 } from 'lucide-react';
@@ -22,6 +23,7 @@ export interface TeamTaskInspectorPaneProps {
   isLead: boolean;
   onUpdateProgress?: (taskId: string, progress: number, note?: string) => Promise<void>;
   onRequestComplete?: (task: TeamTask) => void;
+  onDeleteTask?: (task: TeamTask) => Promise<void>;
   onBack?: () => void;
 }
 
@@ -49,14 +51,18 @@ export const TeamTaskInspectorPane: React.FC<TeamTaskInspectorPaneProps> = ({
   isLead,
   onUpdateProgress,
   onRequestComplete,
+  onDeleteTask,
   onBack,
 }) => {
   const [noteInput, setNoteInput] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
     setNoteInput('');
+    setIsConfirmingDelete(false);
     setErrorMessage(null);
   }, [task?.id]);
 
@@ -173,13 +179,72 @@ export const TeamTaskInspectorPane: React.FC<TeamTaskInspectorPaneProps> = ({
           )}
         </div>
 
-        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent)]/25">
-          <Users className="w-3 h-3" /> Team Deliverable
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent)]/25">
+            <Users className="w-3 h-3" /> Team Deliverable
+          </span>
+          {isLead && onDeleteTask && (
+            <button
+              type="button"
+              aria-label={`Delete ${task.title}`}
+              title="Delete deliverable"
+              onClick={() => setIsConfirmingDelete(true)}
+              className="p-1.5 rounded-lg text-[var(--muted)] hover:text-[var(--red)] hover:bg-[var(--red-soft)] transition-colors cursor-pointer"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Scrollable Body */}
       <div className="flex-1 overflow-y-auto px-6 sm:px-8 py-6 space-y-6">
+        {isConfirmingDelete && onDeleteTask && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-[var(--red-soft)] border border-[var(--red)]/30 text-xs text-[var(--red)]"
+          >
+            <div>
+              <p className="font-bold">Delete this deliverable?</p>
+              <p className="opacity-90 mt-0.5">
+                You can undo this action for 60 seconds after deletion.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={isDeleting}
+                onClick={() => setIsConfirmingDelete(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="danger"
+                size="sm"
+                disabled={isDeleting}
+                onClick={async () => {
+                  try {
+                    setIsDeleting(true);
+                    setErrorMessage(null);
+                    await onDeleteTask(task);
+                    setIsConfirmingDelete(false);
+                  } catch (err: unknown) {
+                    setErrorMessage(
+                      err instanceof Error ? err.message : 'Failed to delete task.'
+                    );
+                  } finally {
+                    setIsDeleting(false);
+                  }
+                }}
+              >
+                {isDeleting ? 'Deleting…' : 'Delete Task'}
+              </Button>
+            </div>
+          </div>
+        )}
         {errorMessage && (
           <div
             role="alert"

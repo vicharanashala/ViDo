@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   SampleTask,
   SAMPLE_TASKS,
@@ -8,7 +8,7 @@ import {
 import { getHomeDashboardTasks, HomeDashboardTasks } from '../../../data/taskFilters';
 import { DEFAULT_CATEGORIES, type UserCategory } from '../../../data/categories';
 import { TaskInspectorPane } from '../TaskInspectorPane';
-import { Select } from '../../../components/ui';
+import { Button, Select } from '../../../components/ui';
 import {
   Check,
   MessageSquare,
@@ -18,6 +18,8 @@ import {
   Tag,
   X,
   ArrowUpDown,
+  Download,
+  Upload,
 } from 'lucide-react';
 import type { GlobalPriorityFilter } from '../WorkspaceTopBar';
 import {
@@ -50,6 +52,12 @@ export interface HomeViewProps {
   onUpdateTask?: (taskId: string, updates: Partial<SampleTask>) => Promise<SampleTask>;
   onDeleteTask?: (task: SampleTask) => Promise<void>;
   onNewTaskClick?: () => void;
+  /** Downloads all tasks as a CSV file. */
+  onExportCsv?: () => void;
+  /** Imports tasks from a user-selected CSV file. */
+  onImportCsv?: (file: File) => void;
+  /** Disables the import button while an import is being saved. */
+  isImportingCsv?: boolean;
 }
 
 export type StatusFilter = 'all' | 'today' | 'needsAttention' | 'upcoming' | 'completed';
@@ -115,11 +123,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onUpdateTask,
   onDeleteTask,
   onNewTaskClick,
+  onExportCsv,
+  onImportCsv,
+  isImportingCsv = false,
 }) => {
   const now = nowProp ?? new Date();
   const realTodayStr = getTodayDateString(now);
   const currentTimeStr = getCurrentTimeString(now);
   const effectiveAnchorStr = isPreview ? BENCHMARK_DATE_STR : realTodayStr;
+  const csvInputRef = useRef<HTMLInputElement>(null);
 
   const taskPool = tasks ?? SAMPLE_TASKS;
   const nonArchived = useMemo(
@@ -501,16 +513,58 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 {counts.all} total · {counts.today} due today · {counts.needsAttention} overdue · {counts.completed} completed
               </p>
             </div>
-            {onNewTaskClick && (
-              <button
-                type="button"
-                onClick={onNewTaskClick}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] text-[13.5px] font-bold bg-[var(--lime)] text-[var(--lime-ink)] hover:bg-[var(--lime-hover)] transition-colors cursor-pointer shrink-0"
-              >
-                <Plus className="w-4 h-4 stroke-[2.5]" />
-                New Task
-              </button>
-            )}
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {onImportCsv && (
+                <>
+                  <input
+                    ref={csvInputRef}
+                    type="file"
+                    accept=".csv,text/csv"
+                    className="hidden"
+                    aria-label="Choose CSV file to import"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) onImportCsv(file);
+                      // Reset so choosing the same file again re-triggers the import
+                      e.target.value = '';
+                    }}
+                  />
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => csvInputRef.current?.click()}
+                    disabled={isImportingCsv}
+                    title="Import tasks from a CSV file"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    {isImportingCsv ? 'Importing…' : 'Import CSV'}
+                  </Button>
+                </>
+              )}
+              {onExportCsv && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={onExportCsv}
+                  title="Download all tasks as a CSV file"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Export CSV
+                </Button>
+              )}
+              {onNewTaskClick && (
+                <button
+                  type="button"
+                  onClick={onNewTaskClick}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] text-[13.5px] font-bold bg-[var(--lime)] text-[var(--lime-ink)] hover:bg-[var(--lime-hover)] transition-colors cursor-pointer shrink-0"
+                >
+                  <Plus className="w-4 h-4 stroke-[2.5]" />
+                  New Task
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Clickable KPI Bucket Strip */}

@@ -143,6 +143,7 @@ describe('TeamSpaceView', () => {
     expect(screen.queryByRole('button', { name: /create task/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: /settings/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /delete team/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^delete /i })).not.toBeInTheDocument();
   });
 
   it('lets the team lead delete a team from the Settings tab after confirmation', async () => {
@@ -251,5 +252,35 @@ describe('TeamSpaceView', () => {
         screen.getByText(`Marked "${title}" active again.`)
       ).toBeInTheDocument();
     });
+  });
+
+  it('hides a deleted task and restores it using the Undo action', async () => {
+    const taskTitle = 'Design Google OAuth identity flow';
+    render(<TeamSpaceView teamId="team-alpha-launch" currentUser={leadUser} />);
+
+    const taskRow = await screen.findByRole('button', {
+      name: new RegExp(`select team task: ${taskTitle}`, 'i'),
+    });
+    fireEvent.click(taskRow);
+    fireEvent.click(screen.getByRole('button', { name: `Delete ${taskTitle}` }));
+    fireEvent.click(screen.getByRole('button', { name: /delete task/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('button', {
+          name: new RegExp(`select team task: ${taskTitle}`, 'i'),
+        })
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: `Undo deletion of ${taskTitle}` })
+      ).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: `Undo deletion of ${taskTitle}` }));
+    expect(
+      await screen.findByRole('button', {
+        name: new RegExp(`select team task: ${taskTitle}`, 'i'),
+      })
+    ).toBeInTheDocument();
   });
 });
