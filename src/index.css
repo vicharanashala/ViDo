@@ -1,5 +1,4 @@
 @import "tailwindcss";
-@import "./features/theme/theme.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 

@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   addDays,
   addMonths,
@@ -15,7 +15,6 @@ import {
 import type { SampleTask } from '../../../data/sampleTasks';
 import { Button, Input } from '../../../components/ui';
 import {
-  CalendarDays,
   CalendarPlus,
   ChevronLeft,
   ChevronRight,
@@ -50,43 +49,43 @@ const EventDialog: React.FC<{
     role="dialog"
     aria-modal="true"
     aria-label={`Calendar event: ${event.title}`}
-    className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-[3px]"
+    className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs"
     onClick={onClose}
   >
     <div
-      className="vdb-cal-dialog w-full max-w-md relative"
+      className="w-full max-w-md glass-modal bg-[var(--surface-glass-modal)] border border-[var(--line-glass)] rounded-2xl p-6 shadow-2xl relative"
       onClick={(e) => e.stopPropagation()}
     >
       <button
         type="button"
         aria-label="Close calendar event"
         onClick={onClose}
-        className="vdb-cal-dialog-close"
+        className="absolute top-4 right-4 text-[var(--muted)] hover:text-[var(--ink)] p-1 rounded-md cursor-pointer"
       >
         <X className="w-4 h-4" />
       </button>
 
-      <div className="flex flex-wrap items-center gap-2 mb-3">
-        <span className="vdb-cal-badge vdb-cal-badge-event">
-          <CalendarDays className="w-3 h-3" /> Planning calendar
+      <div className="flex items-center gap-2 mb-3">
+        <span className="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-indigo-500/15 text-indigo-700 border border-indigo-500/30">
+          Planning calendar
         </span>
         {event.linkedTaskId && (
-          <span className="vdb-cal-badge vdb-cal-badge-linked">
-            <Link2 className="w-3 h-3" /> Linked task
+          <span className="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-700 border border-emerald-500/30 flex items-center gap-1.5">
+            <Link2 className="w-3.5 h-3.5" /> Linked task
           </span>
         )}
       </div>
 
-      <h3 className="vdb-cal-dialog-title pr-6">{event.title}</h3>
-      <p className="vdb-cal-dialog-date mt-1">
+      <h3 className="text-xl font-bold text-[var(--ink)] pr-6">{event.title}</h3>
+      <p className="text-sm text-[var(--muted)] mt-1">
         {formatLongDate(event.date)}
-        {event.time ? ` · ${event.time}${event.endTime ? `-${event.endTime}` : ''}` : ''}
+        {event.time ? ` · ${event.time}${event.endTime ? `–${event.endTime}` : ''}` : ''}
       </p>
       {event.description && (
-        <p className="vdb-cal-dialog-copy mt-3">{event.description}</p>
+        <p className="text-sm text-[var(--ink)] mt-3 leading-relaxed">{event.description}</p>
       )}
 
-      <div className="vdb-cal-dialog-actions mt-5 pt-4 flex flex-wrap gap-2 justify-end">
+      <div className="mt-5 pt-4 border-t border-[var(--line)] flex flex-wrap gap-2 justify-end">
         <Button variant="secondary" size="sm" onClick={() => onDelete(event.id)}>
           <Trash2 className="w-3.5 h-3.5 mr-1.5" /> Remove event
         </Button>
@@ -133,16 +132,6 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     () => [...events].sort(compareEvents),
     [events]
   );
-
-  const shownTasks = useMemo(() => {
-    const displayed = new Set(days);
-    return tasks.filter((task) => !task.isArchived && displayed.has(task.dueDate)).length;
-  }, [days, tasks]);
-
-  const shownEvents = useMemo(() => {
-    const displayed = new Set(days);
-    return visibleEvents.filter((event) => displayed.has(event.date)).length;
-  }, [days, visibleEvents]);
 
   const itemsForDay = (date: string): CalendarItem[] => {
     const taskItems: CalendarItem[] = tasks
@@ -229,9 +218,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     return (
       <div
         key={`${item.kind}-${isTask ? item.task.id : item.event.id}`}
-        className={`vdb-cal-item ${
-          isTask ? 'vdb-cal-item-task' : 'vdb-cal-item-event'
-        }${compact ? ' vdb-cal-item-compact' : ''}`}
+        className={`rounded-md border-l-2 px-1.5 py-1 flex items-start gap-1 ${
+          isTask
+            ? 'bg-[var(--accent-soft)] border-[var(--accent)]'
+            : 'bg-indigo-500/10 border-indigo-500'
+        }`}
       >
         <button
           type="button"
@@ -241,13 +232,20 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               : setSelectedEvent((item as { kind: 'event'; event: CalendarEvent }).event)
           }
           aria-label={`${isTask ? 'Task' : 'Calendar event'}: ${title}`}
-          className="vdb-cal-item-main"
+          className="min-w-0 flex-1 text-left cursor-pointer"
         >
-          <span className="vdb-cal-item-time">{item.time ?? 'All day'}</span>
-          <span className="vdb-cal-item-title">{title}</span>
+          <span
+            className={`block text-xs font-semibold truncate leading-tight ${
+              isTask
+                ? 'text-[var(--ink)]'
+                : 'text-indigo-800 dark:text-indigo-200'
+            }`}
+          >
+            {title}
+          </span>
           {!compact && (
-            <span className="vdb-cal-item-type">
-              {isTask ? 'ViDo task' : 'Calendar event'}
+            <span className="block text-[11px] text-[var(--muted)] mt-0.5">
+              {item.time ?? 'All day'} · {isTask ? 'Task' : 'Calendar'}
             </span>
           )}
         </button>
@@ -257,9 +255,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             onClick={() => addTaskToCalendar(item.task)}
             aria-label={`Add ${title} to calendar`}
             title="Add to calendar"
-            className="vdb-cal-item-add"
+            className="shrink-0 p-1 rounded text-[var(--muted)] hover:text-[var(--accent)] hover:bg-[var(--surface)] cursor-pointer"
           >
-            <CalendarPlus className="w-3 h-3" />
+            <CalendarPlus className="w-3.5 h-3.5" />
           </button>
         )}
       </div>
@@ -267,24 +265,20 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   };
 
   return (
-    <div className="vdb-calendar p-6 sm:p-8 max-w-[1400px] mx-auto space-y-5">
-      <header className="vdb-cal-header">
-        <div className="vdb-cal-heading">
-          <span className="vdb-cal-eyebrow">
-            <CalendarDays className="w-3 h-3" /> Planning / Calendar
-          </span>
-          <h2>Planning Calendar</h2>
-          <p>
-            A calm place for every task and commitment. Weekly and monthly
-            views, gently arranged.
+    <div className="p-6 sm:p-8 max-w-[1400px] mx-auto space-y-5">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-bold tracking-tight text-[var(--ink)]">Planning Calendar</h2>
+          <p className="text-base text-[var(--muted)] mt-1.5">
+            Tasks and calendar commitments in one place. Weekly and monthly views.
           </p>
         </div>
 
-        <div className="vdb-cal-toolbar">
+        <div className="flex flex-wrap items-center gap-2">
           <div
             role="group"
             aria-label="Calendar period"
-            className="vdb-cal-segment"
+            className="inline-flex rounded-lg border border-[var(--line)] overflow-hidden"
           >
             {(['week', 'month'] as const).map((option) => (
               <button
@@ -292,82 +286,81 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 type="button"
                 aria-pressed={period === option}
                 onClick={() => setPeriod(option)}
-                className={`capitalize ${period === option ? 'bg-[var(--accent)] text-white' : ''}`}
+                className={`px-4 py-2 text-sm font-semibold capitalize cursor-pointer transition-colors ${
+                  period === option
+                    ? 'bg-[var(--accent)] text-white'
+                    : 'bg-[var(--surface)] text-[var(--muted)] hover:bg-[var(--canvas)]'
+                }`}
               >
                 {option}
               </button>
             ))}
           </div>
 
-          <div className="vdb-cal-nav">
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               aria-label={`Previous ${period}`}
               onClick={() => step(-1)}
+              className="p-2 rounded-lg border border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
-            <button type="button" onClick={() => setCursor(referenceDate)}>
+            <button
+              type="button"
+              onClick={() => setCursor(referenceDate)}
+              className="px-3.5 py-2 rounded-lg border border-[var(--line)] bg-[var(--surface)] text-sm font-semibold text-[var(--ink)] hover:bg-[var(--canvas)] cursor-pointer"
+            >
               Today
             </button>
             <button
               type="button"
               aria-label={`Next ${period}`}
               onClick={() => step(1)}
+              className="p-2 rounded-lg border border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
 
-          <span className="vdb-cal-period">{periodLabel}</span>
-        </div>
-      </header>
-
-      <section className="vdb-cal-overview">
-        <div className="vdb-cal-overview-copy">
-          <div className="vdb-cal-overview-title">
-            <CalendarPlus className="w-4 h-4 shrink-0" />
-            <p>Planning calendar</p>
-          </div>
-          <p className="vdb-cal-overview-note">
-            {mode === 'live'
-              ? 'Events are saved per user in Firestore. Add tasks to the calendar or import events as tasks.'
-              : 'Demo events are stored in this browser. Add tasks to the calendar or import events as tasks.'}
-          </p>
-        </div>
-
-        <div className="vdb-cal-counts" aria-label="Visible items">
-          <span className="vdb-cal-count">
-            <strong>{shownTasks}</strong> tasks
-          </span>
-          <span className="vdb-cal-count">
-            <strong>{shownEvents}</strong> events
+          <span className="text-sm font-mono font-bold text-[var(--ink)] min-w-[150px] text-center">
+            {periodLabel}
           </span>
         </div>
-
-        <Button
-          variant="primary"
-          size="sm"
-          className="vdb-cal-add-btn"
-          onClick={() => setIsAddOpen(true)}
-        >
-          <Plus className="w-3.5 h-3.5 mr-1.5" /> Add event
-        </Button>
-      </section>
-
-      <div className="vdb-cal-legend">
-        <span className="flex items-center gap-1.5">
-          <span className="vdb-cal-legend-dot vdb-cal-legend-dot-task" /> ViDo task
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="vdb-cal-legend-dot vdb-cal-legend-dot-event" /> Calendar event
-        </span>
-        <span className="vdb-cal-legend-hint">Cards open their details.</span>
       </div>
 
-      <div className="vdb-cal-grid-wrap">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border px-5 py-4 bg-[var(--surface-glass-card)] backdrop-blur-md border-[var(--line-glass)] shadow-2xs">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-[var(--accent-soft)] flex items-center justify-center shrink-0">
+            <CalendarPlus className="w-5 h-5 text-[var(--accent)]" />
+          </div>
+          <div>
+            <p className="text-lg font-bold text-[var(--ink)]">Planning calendar</p>
+            <p className="text-sm sm:text-base text-[var(--muted)] mt-1 leading-relaxed">
+              {mode === 'live'
+                ? 'Events are saved per user in Firestore. Add tasks to the calendar or import events as tasks.'
+                : 'Demo events are stored in this browser. Add tasks to the calendar or import events as tasks.'}
+            </p>
+          </div>
+        </div>
+        <Button variant="primary" size="md" onClick={() => setIsAddOpen(true)} className="px-4 py-2 text-sm font-semibold">
+          <Plus className="w-4 h-4 mr-1.5" /> Add event
+        </Button>
+      </div>
+
+      <div className="flex items-center gap-4 text-sm text-[var(--muted)]">
+        <span className="flex items-center gap-1.5">
+          <span className="w-3 h-3 rounded-sm bg-[var(--accent)]" /> ViDo task
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="w-3 h-3 rounded-sm bg-indigo-500" /> Calendar event
+        </span>
+        <span className="hidden sm:inline">Select a day to inspect its items.</span>
+      </div>
+
+      <div className="overflow-x-auto pb-2">
         {period === 'week' ? (
-          <div className="vdb-cal-grid">
+          <div className="grid grid-cols-7 gap-2 min-w-[840px]">
             {days.map((day) => {
               const items = itemsForDay(day);
               const isReferenceDay = day === referenceDate;
@@ -375,54 +368,47 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 <section
                   key={day}
                   aria-label={formatLongDate(day)}
-                  className="vdb-cal-day"
-                  data-today={isReferenceDay ? 'true' : undefined}
+                  className="rounded-xl border border-[var(--line-glass)] bg-[var(--surface-glass-card)] backdrop-blur-md p-2 min-h-[220px]"
                 >
-                  <header className="vdb-cal-day-head">
-                    <div className="vdb-cal-day-heading">
-                      <span className="vdb-cal-weekday">{weekdayLabel(day)}</span>
-                      <strong className="vdb-cal-daynum">
-                        {Number(day.slice(-2))}
-                      </strong>
-                    </div>
+                  <div className="flex items-center justify-between mb-2 px-0.5">
+                    <span className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
+                      {weekdayLabel(day)} {Number(day.slice(-2))}
+                    </span>
                     {isReferenceDay && (
-                      <span className="vdb-cal-today">Today</span>
-                    )}
-                  </header>
-                  <div className="vdb-cal-day-items">
-                    {items.length === 0 ? (
-                      <p className="vdb-cal-empty">Open day</p>
-                    ) : (
-                      items.map((item) => renderItem(item))
+                      <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-[var(--accent)] text-white">
+                        TODAY
+                      </span>
                     )}
                   </div>
-                  <footer className="vdb-cal-day-foot">
-                    {items.length
-                      ? `${items.length} item${items.length === 1 ? '' : 's'}`
-                      : 'Nothing planned'}
-                  </footer>
+                  <div className="space-y-1.5">
+                    {items.length === 0 && (
+                      <p className="text-xs text-[var(--faint)] px-0.5">No items</p>
+                    )}
+                    {items.map((item) => renderItem(item))}
+                  </div>
                 </section>
               );
             })}
           </div>
         ) : (
-          <div className="vdb-cal-month">
+          <div className="grid grid-cols-7 gap-px bg-[var(--line)] border border-[var(--line)] min-w-[840px]">
             {days.map((day) => {
               const items = itemsForDay(day);
               const inMonth = isSameMonth(day, cursor);
-              const isReferenceDay = day === referenceDate;
               return (
                 <section
                   key={day}
                   aria-label={formatLongDate(day)}
-                  className="vdb-cal-cell"
-                  data-outside={inMonth ? undefined : 'true'}
-                  data-today={isReferenceDay ? 'true' : undefined}
+                  className={`bg-[var(--surface-glass-card)] backdrop-blur-md min-h-[110px] p-1.5 ${
+                    inMonth ? '' : 'opacity-50'
+                  }`}
                 >
-                  <header className="vdb-cal-cell-head">
+                  <div className="flex items-center justify-between mb-1">
                     <span
-                      className={`vdb-cal-cell-date ${
-                        isReferenceDay ? 'is-today' : ''
+                      className={`text-[10px] font-bold ${
+                        day === referenceDate
+                          ? 'w-5 h-5 rounded-full bg-[var(--accent)] text-white flex items-center justify-center'
+                          : 'text-[var(--muted)]'
                       }`}
                     >
                       {Number(day.slice(-2))}
@@ -434,15 +420,15 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                         setCursor(day);
                         setPeriod('week');
                       }}
-                      className="vdb-cal-week-link"
+                      className="text-[9px] text-[var(--accent)] hover:underline cursor-pointer"
                     >
                       Week
                     </button>
-                  </header>
-                  <div className="vdb-cal-cell-items">
+                  </div>
+                  <div className="space-y-1">
                     {items.slice(0, 3).map((item) => renderItem(item, true))}
                     {items.length > 3 && (
-                      <p className="vdb-cal-more">
+                      <p className="text-[9px] text-[var(--muted)] pl-1">
                         +{items.length - 3} more
                       </p>
                     )}
@@ -459,23 +445,23 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           role="dialog"
           aria-modal="true"
           aria-label="Add calendar event"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-[3px]"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs"
           onClick={() => setIsAddOpen(false)}
         >
           <div
-            className="vdb-cal-dialog w-full max-w-md relative"
+            className="w-full max-w-md glass-modal bg-[var(--surface-glass-modal)] border border-[var(--line-glass)] rounded-2xl p-6 shadow-2xl relative"
             onClick={(e) => e.stopPropagation()}
           >
             <button
               type="button"
               aria-label="Close add event"
               onClick={() => setIsAddOpen(false)}
-              className="vdb-cal-dialog-close"
+              className="absolute top-4 right-4 text-[var(--muted)] hover:text-[var(--ink)] p-1 rounded-md cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
-            <h3 className="vdb-cal-dialog-title">Add calendar event</h3>
-            <p className="vdb-cal-dialog-date mb-4">
+            <h3 className="text-xl font-bold text-[var(--ink)]">Add calendar event</h3>
+            <p className="text-sm text-[var(--muted)] mt-1 mb-4">
               Saved to your planning calendar.
             </p>
             <form onSubmit={submitEvent} className="space-y-3">

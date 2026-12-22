@@ -1,5 +1,3 @@
-import type { TaskFlowchart } from './flowchart';
-
 export type TaskPriority = 'high' | 'medium' | 'low';
 export type StandardCategory = 'personal' | 'home' | 'work';
 export type TaskCategory = StandardCategory | (string & {});
@@ -24,10 +22,7 @@ export interface SampleTask {
   createdAt: string;
   completedAt?: string;
   isArchived?: boolean;
-  /** Pinned tasks appear first in the todo and list views. */
-  isPinned?: boolean;
   checkpoints?: TaskCheckpoint[];
-  flowchart?: TaskFlowchart;
 }
 
 export const BENCHMARK_DATE_STR = '2026-11-17';
