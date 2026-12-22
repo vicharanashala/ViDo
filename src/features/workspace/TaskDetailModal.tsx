@@ -1,7 +1,22 @@
 import React, { useEffect, useRef } from 'react';
 import { SampleTask } from '../../data/sampleTasks';
 import { Badge, Button } from '../../components/ui';
-import { X, Clock, Calendar, CheckCircle2, AlertCircle, History, Tag } from 'lucide-react';
+import { TaskRagPanel } from '../ml-lab/TaskRagPanel';
+import { FlowchartPreview } from './FlowchartPreview';
+import {
+  X,
+  Clock,
+  Calendar,
+  CheckCircle2,
+  AlertCircle,
+  History,
+  Tag,
+  Workflow,
+  Pin,
+  PinOff,
+  Pencil,
+  Trash2,
+} from 'lucide-react';
 import { getTodayDateString, getCurrentTimeString } from '../../utils/dateUtils';
 
 export interface TaskDetailModalProps {
@@ -9,7 +24,11 @@ export interface TaskDetailModalProps {
   isOpen: boolean;
   onClose: () => void;
   onToggleTask?: (task: SampleTask) => void;
+  onEditTask?: (task: SampleTask) => void;
+  onTogglePin?: (task: SampleTask) => void;
+  onDeleteTask?: (task: SampleTask) => void;
   isPreview?: boolean;
+  userId?: string;
 }
 
 export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
@@ -17,7 +36,11 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   isOpen,
   onClose,
   onToggleTask,
+  onEditTask,
+  onTogglePin,
+  onDeleteTask,
   isPreview = true,
+  userId,
 }) => {
   const closeBtnRef = useRef<HTMLButtonElement>(null);
 
@@ -54,11 +77,11 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="task-detail-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-md animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in duration-150"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl bg-[var(--surface-glass-modal)] backdrop-blur-xl border border-[var(--line-glass)] rounded-2xl p-6 shadow-2xl relative max-h-[90vh] overflow-y-auto"
+        className="w-full max-w-xl bg-[var(--surface)] border border-[var(--line)] rounded-2xl p-6 shadow-2xl relative max-h-[90vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Close Button */}
@@ -93,6 +116,12 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
             </Badge>
           )}
 
+          {task.isPinned && (
+            <Badge size="sm" variant="warning">
+              <Pin className="w-3 h-3 mr-1" /> Pinned
+            </Badge>
+          )}
+
           {isCompleted ? (
             <Badge size="sm" variant="success">
               <CheckCircle2 className="w-3 h-3 mr-1" /> Completed
@@ -124,44 +153,47 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
           </p>
         )}
 
+        {/* Attached Flowchart */}
+        {task.flowchart && (
+          <div className="mt-5">
+            <h3 className="text-xs uppercase font-bold tracking-wider text-[var(--muted)] flex items-center gap-1.5 mb-2">
+              <Workflow className="w-3.5 h-3.5 text-[var(--accent)]" /> Task Flowchart
+            </h3>
+            <FlowchartPreview flowchart={task.flowchart} />
+          </div>
+        )}
+
         {/* Metadata Details Grid */}
-        <div className="mt-5 grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm">
-          <div className="p-3.5 rounded-xl border border-[var(--line)] bg-[var(--surface)]">
-            <span className="text-xs uppercase font-bold text-[var(--faint)] block mb-1">
+        <div className="mt-5 grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+          <div className="p-3 rounded-lg border border-[var(--line)] bg-[var(--surface)]">
+            <span className="text-[10px] uppercase font-bold text-[var(--faint)] block mb-1">
               Due Date
             </span>
-            <span className="font-semibold text-[var(--ink)] flex items-center gap-1.5 font-mono text-sm">
-              <Calendar className="w-4 h-4 text-[var(--muted)]" />
+            <span className="font-semibold text-[var(--ink)] flex items-center gap-1 font-mono">
+              <Calendar className="w-3.5 h-3.5 text-[var(--muted)]" />
               {task.dueDate}
             </span>
           </div>
 
-          <div className="p-3.5 rounded-xl border border-[var(--line)] bg-[var(--surface)]">
-            <span className="text-xs uppercase font-bold text-[var(--faint)] block mb-1">
+          <div className="p-3 rounded-lg border border-[var(--line)] bg-[var(--surface)]">
+            <span className="text-[10px] uppercase font-bold text-[var(--faint)] block mb-1">
               Due Time
             </span>
-            <span className="font-semibold text-[var(--ink)] flex items-center gap-1.5 font-mono text-sm">
-              <Clock className="w-4 h-4 text-[var(--muted)]" />
+            <span className="font-semibold text-[var(--ink)] flex items-center gap-1 font-mono">
+              <Clock className="w-3.5 h-3.5 text-[var(--muted)]" />
               {task.dueTime || '23:59 (End of day)'}
             </span>
           </div>
 
-          <div className="p-3.5 rounded-xl border border-[var(--line)] bg-[var(--surface)] col-span-2 sm:col-span-1">
-            <span className="text-xs uppercase font-bold text-[var(--faint)] block mb-1">
+          <div className="p-3 rounded-lg border border-[var(--line)] bg-[var(--surface)] col-span-2 sm:col-span-1">
+            <span className="text-[10px] uppercase font-bold text-[var(--faint)] block mb-1">
               Created
             </span>
-            <span className="font-semibold text-[var(--ink)] font-mono text-sm">
+            <span className="font-semibold text-[var(--ink)] font-mono text-[11px]">
               {new Date(task.createdAt).toLocaleDateString('en-GB', {
                 day: 'numeric',
                 month: 'short',
                 year: 'numeric',
-              })}{' '}
-              ·{' '}
-              {new Date(task.createdAt).toLocaleTimeString('en-GB', {
-                hour: '2-digit',
-                minute: '2-digit',
-                second: '2-digit',
-                hour12: false,
               })}
             </span>
           </div>
@@ -169,8 +201,8 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
 
         {/* Completed Timing Notice (if completed) */}
         {task.completedAt && (
-          <div className="mt-4 p-3.5 rounded-xl bg-[var(--green-soft)] border border-[var(--green)]/20 text-sm text-[var(--green)] flex items-center gap-2.5">
-            <CheckCircle2 className="w-5 h-5 shrink-0" />
+          <div className="mt-4 p-3 rounded-lg bg-[var(--green-soft)] border border-[var(--green)]/20 text-xs text-[var(--green)] flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span>
               Completed on {new Date(task.completedAt).toLocaleString('en-GB')}{' '}
               {task.completedAt <= `${task.dueDate}T${task.dueTime || '23:59'}:00Z`
@@ -182,8 +214,8 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
 
         {/* Checkpoint Updates Timeline */}
         <div className="mt-6 pt-5 border-t border-[var(--line)]">
-          <h3 className="text-sm uppercase font-bold tracking-wider text-[var(--muted)] flex items-center gap-2 mb-3">
-            <History className="w-4 h-4 text-[var(--accent)]" /> Progress Checkpoints & Updates
+          <h3 className="text-xs uppercase font-bold tracking-wider text-[var(--muted)] flex items-center gap-1.5 mb-3">
+            <History className="w-3.5 h-3.5 text-[var(--accent)]" /> Progress Checkpoints & Updates
           </h3>
 
           {task.checkpoints && task.checkpoints.length > 0 ? (
@@ -191,36 +223,76 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               {task.checkpoints.map((cp) => (
                 <div
                   key={cp.id}
-                  className="p-3.5 rounded-xl bg-[var(--canvas)] border border-[var(--line)] text-sm"
+                  className="p-3 rounded-lg bg-[var(--canvas)] border border-[var(--line)] text-xs"
                 >
-                  <div className="flex items-center justify-between text-xs text-[var(--faint)] mb-1">
+                  <div className="flex items-center justify-between text-[10px] text-[var(--faint)] mb-1">
                     <span className="font-semibold text-[var(--accent)]">Checkpoint Logged</span>
                     <span className="font-mono">{new Date(cp.timestamp).toLocaleString('en-GB')}</span>
                   </div>
-                  <p className="text-[var(--ink)] leading-relaxed text-sm">{cp.note}</p>
+                  <p className="text-[var(--ink)] leading-relaxed">{cp.note}</p>
                 </div>
               ))}
             </div>
           ) : (
-            <p className="text-sm text-[var(--faint)] italic">
+            <p className="text-xs text-[var(--faint)] italic">
               No checkpoints recorded yet for this task.
             </p>
           )}
         </div>
 
+        <TaskRagPanel task={task} userId={userId} />
+
         {/* Footer Actions */}
-        <div className="mt-6 pt-5 border-t border-[var(--line)] flex items-center justify-between gap-3">
-          {onToggleTask && task && (
-            <Button
-              variant={isCompleted ? 'secondary' : 'primary'}
-              size="md"
-              onClick={() => onToggleTask(task)}
-              className="px-5 py-2.5 text-sm font-semibold"
-            >
-              {isCompleted ? 'Reopen Task' : 'Mark as Complete'}
-            </Button>
-          )}
-          <Button variant="secondary" size="md" onClick={onClose} className="px-5 py-2.5 text-sm font-semibold">
+        <div className="mt-6 pt-4 border-t border-[var(--line)] flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 flex-wrap">
+            {onEditTask && task && (
+              <Button
+                variant="secondary"
+                size="sm"
+                aria-label={`Edit "${task.title}"`}
+                onClick={() => onEditTask(task)}
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                Edit
+              </Button>
+            )}
+            {onToggleTask && task && (
+              <Button
+                variant={isCompleted ? 'secondary' : 'primary'}
+                size="sm"
+                onClick={() => onToggleTask(task)}
+              >
+                {isCompleted ? 'Reopen Task' : 'Mark as Complete'}
+              </Button>
+            )}
+            {onTogglePin && task && (
+              <Button
+                variant="secondary"
+                size="sm"
+                aria-label={task.isPinned ? `Unpin "${task.title}"` : `Pin "${task.title}"`}
+                onClick={() => onTogglePin(task)}
+              >
+                {task.isPinned ? (
+                  <PinOff className="w-3.5 h-3.5" />
+                ) : (
+                  <Pin className="w-3.5 h-3.5" />
+                )}
+                {task.isPinned ? 'Unpin' : 'Pin'}
+              </Button>
+            )}
+            {onDeleteTask && task && (
+              <Button
+                variant="danger"
+                size="sm"
+                aria-label={`Delete "${task.title}"`}
+                onClick={() => onDeleteTask(task)}
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Delete
+              </Button>
+            )}
+          </div>
+          <Button variant="secondary" size="sm" onClick={onClose}>
             Close
           </Button>
         </div>
