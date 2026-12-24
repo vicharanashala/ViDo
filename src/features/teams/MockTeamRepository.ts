@@ -6,8 +6,10 @@ import {
   TeamTask,
   UserProfile,
   MilestoneStatus,
+  PendingTeamTaskDeletion,
 } from './types';
 
+const TEAM_TASK_UNDO_WINDOW_MS = 60_000;
 const TEAMS_KEY = 'vido_mock_teams_data';
 const INVITES_KEY = 'vido_mock_invites_data';
 const MILESTONES_KEY = 'vido_mock_milestones_data';
@@ -338,6 +340,31 @@ export class MockTeamRepository implements TeamRepository {
     return newTeam;
   }
 
+  async deleteTeam(teamId: string): Promise<void> {
+    const teams = this.load<Team[]>(TEAMS_KEY, INITIAL_MOCK_TEAMS);
+    const invites = this.load<TeamInvitation[]>(INVITES_KEY, INITIAL_MOCK_INVITES);
+    const milestones = this.load<TeamMilestone[]>(MILESTONES_KEY, INITIAL_MOCK_MILESTONES);
+    const tasks = this.load<TeamTask[]>(TASKS_KEY, INITIAL_MOCK_TASKS);
+
+    this.save(
+      TEAMS_KEY,
+      teams.filter((t) => t.id !== teamId)
+    );
+    this.save(
+      INVITES_KEY,
+      invites.filter((i) => i.teamId !== teamId)
+    );
+    this.save(
+      MILESTONES_KEY,
+      milestones.filter((m) => m.teamId !== teamId)
+    );
+    this.save(
+      TASKS_KEY,
+      tasks.filter((t) => t.teamId !== teamId)
+    );
+    this.notifyListeners();
+  }
+
   async removeMember(teamId: string, memberId: string): Promise<void> {
     const teams = this.load<Team[]>(TEAMS_KEY, INITIAL_MOCK_TEAMS);
     const updated = teams.map((team) => {
@@ -512,8 +539,81 @@ export class MockTeamRepository implements TeamRepository {
   }
 
   async getTeamTasks(teamId: string): Promise<TeamTask[]> {
+    const tasks = this.purgeExpiredTeamTasks(
+      this.load<TeamTask[]>(TASKS_KEY, INITIAL_MOCK_TASKS)
+    );
+    return tasks.filter((t) => t.teamId === teamId && !t.deletedAt);
+  }
+
+  async getPendingTeamTaskDeletions(
+    teamId: string,
+    userId: string
+  ): Promise<PendingTeamTaskDeletion[]> {
+    this.assertTeamLead(teamId, userId);
+    const tasks = this.purgeExpiredTeamTasks(
+      this.load<TeamTask[]>(TASKS_KEY, INITIAL_MOCK_TASKS)
+    );
+    return tasks
+      .filter(
+        (task) =>
+          task.teamId === teamId &&
+          task.deletedAt &&
+          task.deletionToken
+      )
+      .map((task) => this.toPendingDeletion(task));
+  }
+
+  async deleteTeamTask(
+    taskId: string,
+    userId: string
+  ): Promise<PendingTeamTaskDeletion> {
     const tasks = this.load<TeamTask[]>(TASKS_KEY, INITIAL_MOCK_TASKS);
-    return tasks.filter((t) => t.teamId === teamId);
+    const task = tasks.find((item) => item.id === taskId);
+    if (!task) throw new Error('Task not found');
+    this.assertTeamLead(task.teamId, userId);
+
+    if (task.deletedAt && task.deletionToken) {
+      if (Date.now() < Date.parse(task.deletedAt) + TEAM_TASK_UNDO_WINDOW_MS) {
+        return this.toPendingDeletion(task);
+      }
+      throw new Error('The undo window has expired');
+    }
+
+    const deletedAt = new Date().toISOString();
+    const deletedTask = {
+      ...task,
+      deletedAt,
+      deletionToken: crypto.randomUUID(),
+    };
+    this.save(
+      TASKS_KEY,
+      tasks.map((item) => (item.id === taskId ? deletedTask : item))
+    );
+    return this.toPendingDeletion(deletedTask);
+  }
+
+  async restoreTeamTask(
+    taskId: string,
+    deletionToken: string,
+    userId: string
+  ): Promise<TeamTask> {
+    const tasks = this.load<TeamTask[]>(TASKS_KEY, INITIAL_MOCK_TASKS);
+    const task = tasks.find((item) => item.id === taskId);
+    if (!task) throw new Error('Task not found');
+    this.assertTeamLead(task.teamId, userId);
+    if (!task.deletedAt || task.deletionToken !== deletionToken) {
+      throw new Error('Invalid deletion token');
+    }
+    if (Date.now() >= Date.parse(task.deletedAt) + TEAM_TASK_UNDO_WINDOW_MS) {
+      throw new Error('The undo window has expired');
+    }
+
+    const restoredTask = { ...task, deletedAt: undefined, deletionToken: undefined };
+    this.save(
+      TASKS_KEY,
+      tasks.map((item) => (item.id === taskId ? restoredTask : item))
+    );
+    return restoredTask;
   }
 
   async createTeamTask(
@@ -603,6 +703,40 @@ export class MockTeamRepository implements TeamRepository {
     }
     this.save(TASKS_KEY, updated);
     return updatedTask;
+  }
+
+  private assertTeamLead(teamId: string, userId: string): void {
+    const team = this.load<Team[]>(TEAMS_KEY, INITIAL_MOCK_TEAMS).find(
+      (item) => item.id === teamId
+    );
+    if (!team || team.leadId !== userId) {
+      throw new Error('Permission denied: Only the Team Lead can delete or restore tasks');
+    }
+  }
+
+  private purgeExpiredTeamTasks(tasks: TeamTask[]): TeamTask[] {
+    const now = Date.now();
+    const retained = tasks.filter(
+      (task) =>
+        !task.deletedAt ||
+        Date.parse(task.deletedAt) + TEAM_TASK_UNDO_WINDOW_MS > now
+    );
+    if (retained.length !== tasks.length) {
+      this.save(TASKS_KEY, retained);
+    }
+    return retained;
+  }
+
+  private toPendingDeletion(task: TeamTask): PendingTeamTaskDeletion {
+    const deletedAt = task.deletedAt!;
+    return {
+      task,
+      deletedAt,
+      undoExpiresAt: new Date(
+        Date.parse(deletedAt) + TEAM_TASK_UNDO_WINDOW_MS
+      ).toISOString(),
+      deletionToken: task.deletionToken!,
+    };
   }
 
   subscribeToInvitations(

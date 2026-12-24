@@ -1,6 +1,7 @@
+import React, { useState } from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
-import { Button, Badge, Card, Input, ErrorBoundary } from './index';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { Button, Badge, Card, Input, ErrorBoundary, useFocusTrap } from './index';
 
 describe('UI Primitives', () => {
   describe('Button', () => {
@@ -24,7 +25,7 @@ describe('UI Primitives', () => {
 
     it('renders variants correctly', () => {
       const { rerender } = render(<Button variant="secondary">Secondary</Button>);
-      expect(screen.getByRole('button')).toHaveClass('border-[var(--line-glass)]');
+      expect(screen.getByRole('button')).toHaveClass('border-[var(--line)]');
 
       rerender(<Button variant="danger">Danger</Button>);
       expect(screen.getByRole('button')).toHaveClass('bg-[var(--red)]');
@@ -76,6 +77,58 @@ describe('UI Primitives', () => {
       expect(screen.getByText(/something went wrong/i)).toBeInTheDocument();
       expect(screen.getByText(/test explosion/i)).toBeInTheDocument();
       spy.mockRestore();
+    });
+  });
+
+  describe('useFocusTrap', () => {
+    const TrapHarness: React.FC<{ onEscape?: () => void }> = ({ onEscape }) => {
+      const [open, setOpen] = useState(false);
+      const ref = useFocusTrap<HTMLDivElement>({
+        isOpen: open,
+        onEscape: () => {
+          onEscape?.();
+          setOpen(false);
+        },
+      });
+      return (
+        <div>
+          <button type="button" onClick={() => setOpen(true)}>
+            Open Dialog
+          </button>
+          {open && (
+            <div role="dialog" aria-modal="true" ref={ref} tabIndex={-1}>
+              <button type="button">First</button>
+              <button type="button">Last</button>
+            </div>
+          )}
+        </div>
+      );
+    };
+
+    it('moves focus inside, traps Tab/Shift+Tab, dismisses on Escape, and restores focus', async () => {
+      const onEscape = vi.fn();
+      render(<TrapHarness onEscape={onEscape} />);
+
+      const opener = screen.getByRole('button', { name: 'Open Dialog' });
+      opener.focus();
+      fireEvent.click(opener);
+
+      const first = screen.getByRole('button', { name: 'First' });
+      const last = screen.getByRole('button', { name: 'Last' });
+
+      await waitFor(() => expect(first).toHaveFocus());
+
+      last.focus();
+      fireEvent.keyDown(document, { key: 'Tab' });
+      expect(first).toHaveFocus();
+
+      fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
+      expect(last).toHaveFocus();
+
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(onEscape).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(opener).toHaveFocus();
     });
   });
 });

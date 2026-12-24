@@ -5,5 +5,6 @@ export * from './Input';
 export * from './NoticeModal';
 export * from './DatePicker';
 export * from './TimePicker';
+export * from './Select';
 export * from './ErrorBoundary';
-export * from './CelestialCanvas';
+export * from './useFocusTrap';

@@ -1,48 +1,106 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, Badge, Card, Input } from '../../components/ui';
-import { Clock, ArrowLeft, Sun, Sunset, Moon } from 'lucide-react';
-import { useTheme } from '../../lib/theme';
+import { CheckCircle2, Clock, AlertCircle, ArrowLeft, ChevronRight, Sun, Moon } from 'lucide-react';
 
-export type AccentCandidate = 'blue' | 'indigo' | 'green';
+export type AccentCandidate = 'blue' | 'indigo' | 'green' | 'ocean' | 'obsidian';
 
-export const ACCENTS: { id: AccentCandidate; name: string; hex: string; bgHex: string; desc: string }[] = [
+const VALID_ACCENT_IDS = new Set<AccentCandidate>(['blue', 'indigo', 'green', 'ocean', 'obsidian']);
+
+export const ACCENTS: {
+  id: AccentCandidate;
+  name: string;
+  mode: 'Light' | 'Dark';
+  hex: string;
+  bgHex: string;
+  canvasHex: string;
+  surfaceHex: string;
+  desc: string;
+}[] = [
   {
     id: 'blue',
-    name: 'Cobalt Blue',
-    hex: '#305fdd',
-    bgHex: '#eef3ff',
-    desc: 'Crisp, direct, and classic productivity tone. Ideal for clean modern workspaces.',
+    name: 'Chartreuse Sage',
+    mode: 'Light',
+    hex: '#cef66c',
+    bgHex: '#dff2b1',
+    canvasHex: '#f7f8f2',
+    surfaceHex: '#ffffff',
+    desc: 'Sunlit ivory-sage canvas, crisp white cards, matcha hero, and chartreuse CTAs.',
   },
   {
     id: 'indigo',
-    name: 'Deep Indigo',
-    hex: '#4338ca',
-    bgHex: '#eef2ff',
-    desc: 'Warm, refined, professional software tone. Higher contrast against white surfaces.',
+    name: 'Midnight Lavender',
+    mode: 'Light',
+    hex: '#cfc6ff',
+    bgHex: '#dfd9fe',
+    canvasHex: '#f1eff8',
+    surfaceHex: '#fdfcff',
+    desc: 'Cool twilight-mist canvas, violet hero wash, and butter-cream focus card.',
   },
   {
     id: 'green',
-    name: 'Forest Green',
-    hex: '#247a56',
-    bgHex: '#eaf6f0',
-    desc: 'Calm, grounded, organic focus. Emphasizes steady progress and low-anxiety execution.',
+    name: 'Terracotta Linen',
+    mode: 'Light',
+    hex: '#ffc799',
+    bgHex: '#f9e1ca',
+    canvasHex: '#f8f2e9',
+    surfaceHex: '#fffdf9',
+    desc: 'Warm biscuit-linen ground, espresso ink, clay hero, and dusty sage accents.',
+  },
+  {
+    id: 'ocean',
+    name: 'Coastal Mist',
+    mode: 'Light',
+    hex: '#92eae1',
+    bgHex: '#d0f2ee',
+    canvasHex: '#edf5f5',
+    surfaceHex: '#fbffff',
+    desc: 'Airy Scandinavian sea-glass ground, deep slate ink, and lagoon-aqua accents.',
+  },
+  {
+    id: 'obsidian',
+    name: 'Forest Night',
+    mode: 'Dark',
+    hex: '#c8f366',
+    bgHex: '#202e1a',
+    canvasHex: '#111510',
+    surfaceHex: '#1b2219',
+    desc: 'Calm botanical dark mode with pine-charcoal surfaces and luminous lime accents.',
   },
 ];
 
+const SURFACE_TOKENS = [
+  { token: '--canvas', label: 'Canvas', desc: 'Main page ground & topbar' },
+  { token: '--rail', label: 'Inset Rail', desc: 'Workspace & inset surfaces' },
+  { token: '--surface', label: 'Card Surface', desc: 'Sidebar, cards & task rows' },
+  { token: '--hero', label: 'Hero Wash', desc: 'Daily progress spotlight' },
+];
+
 export const StyleLab: React.FC = () => {
-  const [activeAccent, setActiveAccent] = useState<AccentCandidate>('blue');
-  const { mode: celestialMode, isDay, isEvening, setMode: setCelestialMode } = useTheme();
+  const [activeAccent, setActiveAccent] = useState<AccentCandidate>(() => {
+    try {
+      const saved = localStorage.getItem('vido_accent') as AccentCandidate;
+      if (saved && VALID_ACCENT_IDS.has(saved)) return saved;
+    } catch {
+      // Ignore storage errors
+    }
+    const attr = document.documentElement.getAttribute('data-accent') as AccentCandidate;
+    return attr && VALID_ACCENT_IDS.has(attr) ? attr : 'blue';
+  });
 
   useEffect(() => {
     document.documentElement.setAttribute('data-accent', activeAccent);
+    try {
+      localStorage.setItem('vido_accent', activeAccent);
+    } catch {
+      // Ignore storage errors
+    }
   }, [activeAccent]);
 
   return (
-    <div className="min-h-screen bg-transparent text-[var(--ink)] p-6 md:p-12 relative">
-      <div className="max-w-5xl mx-auto space-y-10">
-        {/* Navigation & Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[var(--line-glass)]">
+    <div className="min-h-screen bg-[var(--canvas)] text-[var(--ink)] p-6 md:p-10">
+      <div className="max-w-5xl mx-auto space-y-8">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[var(--line)]">
           <div>
             <div className="flex items-center gap-2 mb-2">
               <Link
@@ -51,261 +109,194 @@ export const StyleLab: React.FC = () => {
               >
                 <ArrowLeft className="w-3.5 h-3.5" /> Back to Landing Page
               </Link>
-              <span className="text-xs text-[var(--faint)]">•</span>
+              <span className="text-xs text-[var(--faint)]">·</span>
               <Link
                 to="/preview"
                 className="text-xs font-semibold text-[var(--accent)] hover:underline"
               >
-                Go to Preview
+                Open Workbench Preview
               </Link>
             </div>
-            <h1 className="text-3xl font-bold tracking-tight">ViDo Theme & Accent Lab</h1>
+            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-[-0.025em]">
+              ViDo Theme & Accent Lab
+            </h1>
             <p className="text-sm text-[var(--muted)] mt-1">
-              Select and preview your preferred celestial horizon atmosphere and accent palette across all workspace components.
+              Momentum sunlit surfaces with swappable chartreuse, lavender, and apricot accents (Inter).
             </p>
           </div>
         </div>
 
-        {/* Section 1: Celestial Horizon Theme Switcher */}
-        <section className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold flex items-center gap-2">
-              <span>1. Celestial Atmosphere & Horizon</span>
-              <Badge variant="accent">Day / Night</Badge>
-            </h2>
-            <span className="text-xs font-semibold text-[var(--muted)] flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--surface-glass-card)] border border-[var(--line-glass)]">
-              {isDay ? (
-                <>
-                  <Sun className="w-3.5 h-3.5 text-amber-500" /> Active: Sun (Daytime)
-                </>
-              ) : isEvening ? (
-                <>
-                  <Sunset className="w-3.5 h-3.5 text-rose-500" /> Active: Evening (Sunset)
-                </>
-              ) : (
-                <>
-                  <Moon className="w-3.5 h-3.5 text-indigo-400" /> Active: Moon (Nighttime)
-                </>
-              )}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* Auto (Clock) */}
-            <div
-              role="button"
-              tabIndex={0}
-              data-testid="stylelab-theme-auto"
-              onClick={() => setCelestialMode('auto')}
-              onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setCelestialMode('auto')}
-              className={`p-5 rounded-2xl border cursor-pointer transition-all ${
-                celestialMode === 'auto'
-                  ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/30 bg-[var(--accent-soft)] shadow-md'
-                  : 'border-[var(--line-glass)] bg-[var(--surface-glass-card)] hover:bg-[var(--surface)]/90 backdrop-blur-md'
-              }`}
-            >
-              <div className="flex items-center gap-2 mb-2">
-                <Clock className="w-5 h-5 text-[var(--accent)]" />
-                <span className="font-bold text-base text-[var(--ink)]">Auto (Celestial Clock)</span>
-              </div>
-              <p className="text-xs text-[var(--muted)] leading-relaxed">
-                Switches smoothly between Sun (06:00–17:00), Evening (17:00–20:00), and Moon (20:00–06:00).
-              </p>
-            </div>
-
-            {/* Always Light (Sun) */}
-            <div
-              role="button"
-              tabIndex={0}
-              data-testid="stylelab-theme-light"
-              onClick={() => setCelestialMode('light')}
-              onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setCelestialMode('light')}
-              className={`p-5 rounded-2xl border cursor-pointer transition-all ${
-                celestialMode === 'light'
-                  ? 'border-amber-400 ring-2 ring-amber-400/30 bg-amber-50 dark:bg-amber-950/20 shadow-md'
-                  : 'border-[var(--line-glass)] bg-[var(--surface-glass-card)] hover:bg-[var(--surface)]/90 backdrop-blur-md'
-              }`}
-            >
-              <div className="flex items-center gap-2 mb-2">
-                <Sun className="w-5 h-5 text-amber-500" />
-                <span className="font-bold text-base text-[var(--ink)]">Light (Always Sun)</span>
-              </div>
-              <p className="text-xs text-[var(--muted)] leading-relaxed">
-                Golden dawn horizon with light frosted glass cards and radiant solar highlights.
-              </p>
-            </div>
-
-            {/* Always Evening (Sunset) */}
-            <div
-              role="button"
-              tabIndex={0}
-              data-testid="stylelab-theme-evening"
-              onClick={() => setCelestialMode('evening')}
-              onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setCelestialMode('evening')}
-              className={`p-5 rounded-2xl border cursor-pointer transition-all ${
-                celestialMode === 'evening'
-                  ? 'border-rose-400 ring-2 ring-rose-400/30 bg-rose-50 dark:bg-rose-950/20 shadow-md'
-                  : 'border-[var(--line-glass)] bg-[var(--surface-glass-card)] hover:bg-[var(--surface)]/90 backdrop-blur-md'
-              }`}
-            >
-              <div className="flex items-center gap-2 mb-2">
-                <Sunset className="w-5 h-5 text-rose-500" />
-                <span className="font-bold text-base text-[var(--ink)]">Evening (Sunset)</span>
-              </div>
-              <p className="text-xs text-[var(--muted)] leading-relaxed">
-                Fiery reddish horizon with setting sun, crimson aura, and warm twilight rose glass.
-              </p>
-            </div>
-
-            {/* Always Dark (Moon) */}
-            <div
-              role="button"
-              tabIndex={0}
-              data-testid="stylelab-theme-dark"
-              onClick={() => setCelestialMode('dark')}
-              onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setCelestialMode('dark')}
-              className={`p-5 rounded-2xl border cursor-pointer transition-all ${
-                celestialMode === 'dark'
-                  ? 'border-indigo-400 ring-2 ring-indigo-400/30 bg-indigo-50 dark:bg-indigo-950/20 shadow-md'
-                  : 'border-[var(--line-glass)] bg-[var(--surface-glass-card)] hover:bg-[var(--surface)]/90 backdrop-blur-md'
-              }`}
-            >
-              <div className="flex items-center gap-2 mb-2">
-                <Moon className="w-5 h-5 text-indigo-400" />
-                <span className="font-bold text-base text-[var(--ink)]">Dark (Always Moon)</span>
-              </div>
-              <p className="text-xs text-[var(--muted)] leading-relaxed">
-                Cosmic deep night with radiant bluish lunar glow, starlight fields, and midnight glass.
-              </p>
-            </div>
-          </div>
-        </section>
-
-        {/* Section 2: Accent Selection Panel */}
-        <section className="space-y-4">
-          <h2 className="text-lg font-semibold flex items-center gap-2">
-            <span>2. Choose Accent Palette</span>
-            <Badge variant="accent">Theme Switcher</Badge>
+        <section className="space-y-5">
+          <h2 className="font-display text-base font-semibold flex items-center gap-2">
+            <span>Accent Palette</span>
+            <Badge variant="accent" size="sm">Theme Switcher</Badge>
           </h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {ACCENTS.map((accent) => {
-              const isSelected = activeAccent === accent.id;
-              return (
-                <div
-                  key={accent.id}
-                  onClick={() => setActiveAccent(accent.id)}
-                  className={`p-4 rounded-xl border bg-[var(--surface-glass-card)] backdrop-blur-md cursor-pointer transition-all ${
-                    isSelected
-                      ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/20 shadow-sm'
-                      : 'border-[var(--line-glass)] hover:border-gray-300'
-                  }`}
-                  data-testid={`accent-card-${accent.id}`}
-                >
-                  <div className="flex items-center gap-3">
-                    <span
-                      className="w-8 h-8 rounded-full border border-black/10 shrink-0"
-                      style={{ backgroundColor: accent.hex }}
-                    />
-                    <div>
-                      <span className="font-semibold text-sm block">{accent.name}</span>
-                      <span className="text-xs font-mono text-[var(--muted)]">{accent.hex}</span>
-                    </div>
+          {([
+            { mode: 'Light' as const, label: 'Light Themes', Icon: Sun },
+            { mode: 'Dark' as const, label: 'Dark Themes', Icon: Moon },
+          ]).map(({ mode, label, Icon }) => {
+            const group = ACCENTS.filter((accent) => accent.mode === mode);
+            return (
+              <div key={mode} className="space-y-3" data-testid={`theme-group-${mode.toLowerCase()}`}>
+                <div className="flex items-center justify-between gap-2 pb-1 border-b border-[var(--line)]">
+                  <div className="flex items-center gap-2">
+                    <Icon className="w-4 h-4 text-[var(--muted)]" aria-hidden="true" />
+                    <h3 className="text-sm font-semibold text-[var(--ink)]">{label}</h3>
                   </div>
-                  <p className="text-xs text-[var(--muted)] mt-2">{accent.desc}</p>
+                  <span className="text-[11px] font-mono text-[var(--faint)]">
+                    {group.length} {group.length === 1 ? 'theme' : 'themes'}
+                  </span>
                 </div>
-              );
-            })}
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                  {group.map((accent) => {
+                    const isSelected = activeAccent === accent.id;
+                    return (
+                      <button
+                        key={accent.id}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => setActiveAccent(accent.id)}
+                        className={`text-left p-4 rounded-xl border bg-[var(--surface)] cursor-pointer transition-all ${
+                          isSelected
+                            ? 'border-[var(--accent)] ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--canvas)]'
+                            : 'border-[var(--line)] hover:border-[var(--line-strong)]'
+                        }`}
+                        data-testid={`accent-card-${accent.id}`}
+                      >
+                        <div className="flex items-center justify-between mb-2.5">
+                          <span className="font-semibold text-sm text-[var(--ink)]">{accent.name}</span>
+                          <span
+                            className="w-5 h-5 rounded-full border border-black/15"
+                            style={{ backgroundColor: accent.hex }}
+                          />
+                        </div>
+                        <p className="text-xs text-[var(--muted)] mb-3 leading-relaxed">{accent.desc}</p>
+                        <div className="flex items-center justify-between text-xs font-mono text-[var(--faint)] border-t border-[var(--line)] pt-2">
+                          <span>{accent.hex}</span>
+                          <span className="text-[10px] uppercase font-bold">{isSelected ? 'Active' : 'Select'}</span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </section>
+
+        <section className="space-y-3">
+          <h2 className="font-display text-base font-semibold">Momentum Surface Ladder</h2>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {SURFACE_TOKENS.map((item) => (
+              <div
+                key={item.token}
+                className="p-3 rounded-xl border border-[var(--line)] bg-[var(--surface)]"
+              >
+                <div
+                  className="h-10 rounded-lg border border-[var(--line-strong)] mb-2.5"
+                  style={{ backgroundColor: `var(${item.token})` }}
+                />
+                <p className="text-xs font-semibold text-[var(--ink)]">{item.label}</p>
+                <p className="text-[11px] font-mono text-[var(--faint)]">{item.token}</p>
+                <p className="text-[11px] text-[var(--muted)] mt-0.5">{item.desc}</p>
+              </div>
+            ))}
           </div>
         </section>
 
-        {/* Section 3: Component Showcase */}
-        <section className="space-y-6">
-          <h2 className="text-lg font-semibold">3. Component Showcase on Frosted Glass</h2>
+        <section className="space-y-3">
+          <h2 className="font-display text-base font-semibold">Live Component Preview</h2>
 
-          {/* Buttons */}
-          <Card className="space-y-4">
-            <h3 className="text-sm font-semibold text-[var(--muted)] uppercase tracking-wider">
-              Button Variants
-            </h3>
-            <div className="flex flex-wrap gap-3">
-              <Button variant="primary">Primary Button</Button>
-              <Button variant="secondary">Secondary Button</Button>
-              <Button variant="ghost">Ghost Button</Button>
-              <Button variant="danger">Danger Button</Button>
-              <Button variant="primary" disabled>
-                Disabled Button
-              </Button>
-            </div>
-          </Card>
-
-          {/* Badges */}
-          <Card className="space-y-4">
-            <h3 className="text-sm font-semibold text-[var(--muted)] uppercase tracking-wider">
-              Status Badges
-            </h3>
-            <div className="flex flex-wrap gap-2">
-              <Badge variant="accent">Active Accent</Badge>
-              <Badge variant="success">Completed</Badge>
-              <Badge variant="warning">In Progress</Badge>
-              <Badge variant="danger">High Priority</Badge>
-              <Badge variant="neutral">Default Status</Badge>
-            </div>
-          </Card>
-
-          {/* Form Inputs */}
-          <Card className="space-y-4">
-            <h3 className="text-sm font-semibold text-[var(--muted)] uppercase tracking-wider">
-              Form Inputs & Focus Ring
-            </h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <Input
-                label="Task Title"
-                placeholder="e.g. Renew passport by end of month"
-                helperText="Focus this field to verify the visible focus indicator"
-              />
-              <Input
-                label="Disabled State"
-                value="Locked configuration value"
-                disabled
-                helperText="Disabled inputs remain readable but immutable"
-              />
-            </div>
-          </Card>
-
-          {/* Mock Task Card */}
-          <Card className="space-y-4">
-            <h3 className="text-sm font-semibold text-[var(--muted)] uppercase tracking-wider">
-              Task Card Preview
-            </h3>
-            <div className="p-4 rounded-xl border border-[var(--line-glass)] bg-[var(--surface-glass)]/90 backdrop-blur-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <div className="w-5 h-5 rounded-full border-2 border-[var(--accent)] flex items-center justify-center shrink-0">
-                  <div className="w-2.5 h-2.5 rounded-full bg-[var(--accent)]" />
-                </div>
-                <div>
-                  <h4 className="font-semibold text-sm">Prepare presentation deck for client review</h4>
-                  <div className="flex items-center gap-3 mt-1 text-xs text-[var(--muted)]">
-                    <span className="flex items-center gap-1">
-                      <Clock className="w-3.5 h-3.5" /> Due Today at 5:00 PM
-                    </span>
-                    <span>•</span>
-                    <Badge variant="warning" size="sm">
-                      Medium Priority
-                    </Badge>
-                  </div>
-                </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <Card>
+              <h3 className="text-xs font-semibold mb-3.5 text-[var(--muted)] uppercase tracking-wider">
+                Buttons
+              </h3>
+              <div className="flex flex-wrap gap-2.5 mb-3">
+                <Button variant="primary">Primary Button</Button>
+                <Button variant="secondary">Secondary Button</Button>
+                <Button variant="ghost">Ghost Action</Button>
+                <Button variant="danger">Danger</Button>
               </div>
-
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap gap-2.5">
+                <Button variant="primary" disabled>
+                  Disabled
+                </Button>
                 <Button variant="secondary" size="sm">
-                  View Details
+                  Small Secondary
                 </Button>
-                <Button variant="primary" size="sm">
-                  Complete Task
+                <Button variant="primary" size="lg">
+                  Large Primary
                 </Button>
               </div>
+            </Card>
+
+            <Card>
+              <h3 className="text-xs font-semibold mb-3.5 text-[var(--muted)] uppercase tracking-wider">
+                Badges & Statuses
+              </h3>
+              <div className="flex flex-wrap gap-2">
+                <Badge variant="accent">In Progress</Badge>
+                <Badge variant="success">Completed</Badge>
+                <Badge variant="warning">Needs Attention</Badge>
+                <Badge variant="danger">Overdue</Badge>
+                <Badge variant="neutral">Draft</Badge>
+              </div>
+            </Card>
+
+            <Card>
+              <h3 className="text-xs font-semibold mb-3.5 text-[var(--muted)] uppercase tracking-wider">
+                Form Inputs
+              </h3>
+              <div className="space-y-3">
+                <Input label="Task Title" placeholder="e.g., Prepare quarterly budget review" />
+                <Input
+                  label="Target Deadline"
+                  defaultValue="17 November 2026, 17:00"
+                  helperText="Exact date and time format"
+                />
+                <Input label="Invalid Field Example" error="Title cannot be empty" />
+              </div>
+            </Card>
+
+            <div className="bg-[var(--surface)] border border-[var(--line)] rounded-xl divide-y divide-[var(--line)] overflow-hidden self-start">
+              <div className="px-4 py-3 flex items-center justify-between gap-2 bg-[var(--accent-soft)]/70">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-4 h-4 rounded-full border-2 border-[var(--accent)] shrink-0" />
+                  <span className="text-sm font-semibold text-[var(--accent)] truncate">
+                    Prepare Q4 product roadmap
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-xs tabular-nums text-[var(--accent)] inline-flex items-center gap-1">
+                    <Clock className="w-3.5 h-3.5" /> Today
+                  </span>
+                  <ChevronRight className="w-4 h-4 text-[var(--accent)]" />
+                </div>
+              </div>
+              <div className="px-4 py-3 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-3 min-w-0">
+                  <CheckCircle2 className="w-4 h-4 text-[var(--green)] shrink-0" />
+                  <span className="text-sm line-through text-[var(--faint)] truncate">
+                    Finalize mineral palette contrast
+                  </span>
+                </div>
+                <Badge variant="success" size="sm">Done</Badge>
+              </div>
             </div>
-          </Card>
+          </div>
+        </section>
+
+        <section className="p-4 rounded-xl border border-[var(--line)] bg-[var(--surface)]">
+          <div className="flex items-start gap-3">
+            <AlertCircle className="w-5 h-5 text-[var(--accent)] shrink-0 mt-0.5" />
+            <div>
+              <h3 className="text-sm font-semibold">Keyboard Focus Accessibility</h3>
+              <p className="text-xs text-[var(--muted)] mt-1">
+                Press <kbd className="px-1.5 py-0.5 bg-[var(--canvas)] border border-[var(--line-strong)] rounded text-[10px] font-mono">Tab</kbd> to navigate controls with a high-contrast 2px focus ring.
+              </p>
+            </div>
+          </div>
         </section>
       </div>
     </div>

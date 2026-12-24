@@ -3,23 +3,18 @@ import { Link, useLocation } from 'react-router-dom';
 import {
   Search,
   Filter,
-  LogOut,
-  ChevronRight,
-  Settings,
-  Sliders,
-  ArrowLeft,
-  Sun,
-  Sunset,
-  Moon,
-  Sparkles,
-  PanelLeft,
+  Menu,
+  Check,
+  Plus,
+  X,
 } from 'lucide-react';
-import { Badge } from '../../components/ui';
 import { NotificationBell } from '../teams/NotificationBell';
 import { getTeamRepository } from '../teams/teamRepository';
-import { TeamInvitation } from '../teams/types';
+import { Team, TeamInvitation } from '../teams/types';
 import { formatTopBarDate } from '../../utils/dateUtils';
-import { useTheme, ThemeMode } from '../../lib/theme';
+import { Button } from '../../components/ui';
+
+export type GlobalPriorityFilter = 'all' | 'high' | 'medium' | 'low' | 'none';
 
 export interface WorkspaceTopBarProps {
   isPreview?: boolean;
@@ -29,351 +24,323 @@ export interface WorkspaceTopBarProps {
     email?: string;
   };
   authMode?: 'firebase' | 'emulator' | 'unconfigured';
+  searchQuery?: string;
+  onSearchChange?: (query: string) => void;
+  priorityFilter?: GlobalPriorityFilter;
+  onPriorityFilterChange?: (priority: GlobalPriorityFilter) => void;
   onSearchFocus?: () => void;
-  onSignOut?: () => void;
+  onOpenMobileMenu?: () => void;
   onOpenSettings?: () => void;
+  onNewTaskClick?: () => void;
+  onCreateTeamClick?: () => void;
+  onSignOut?: () => void;
   invitations?: TeamInvitation[];
   onRespondInvitation?: (invitationId: string, accept: boolean) => Promise<void>;
   currentDate?: string;
   basePath?: string;
   isSettings?: boolean;
-  isSidebarCollapsed?: boolean;
-  onToggleSidebar?: () => void;
+  teams?: Team[];
+  counts?: {
+    total?: number;
+    today: number;
+    needsAttention: number;
+    upcoming: number;
+    completed: number;
+    archived: number;
+  };
 }
+
+const PRIORITY_OPTIONS: { value: GlobalPriorityFilter; label: string }[] = [
+  { value: 'all', label: 'All Priorities' },
+  { value: 'high', label: 'High Priority' },
+  { value: 'medium', label: 'Medium Priority' },
+  { value: 'low', label: 'Low Priority' },
+  { value: 'none', label: 'No Priority' },
+];
 
 export const WorkspaceTopBar: React.FC<WorkspaceTopBarProps> = ({
   isPreview = true,
   user,
-  authMode: _authMode,
-  onSearchFocus,
-  onSignOut,
-  onOpenSettings,
+  searchQuery = '',
+  onSearchChange,
+  priorityFilter = 'all',
+  onPriorityFilterChange,
+  onOpenMobileMenu,
+  onNewTaskClick,
   invitations: propInvitations,
-  onRespondInvitation,
-  currentDate: propCurrentDate,
+  onRespondInvitation: propOnRespond,
+  currentDate,
   basePath = '/preview',
-  isSettings: propIsSettings,
-  isSidebarCollapsed = false,
-  onToggleSidebar,
+  isSettings = false,
+  teams = [],
 }) => {
   const location = useLocation();
-  const isSettingsPage = propIsSettings ?? location.pathname.endsWith('/settings');
-  const userName = isPreview ? 'Demo User' : user?.name || 'Alex Morgan';
-  const userInitials = isPreview
-    ? 'DU'
-    : userName
-      .split(' ')
-      .map((n) => n[0])
-      .join('')
-      .slice(0, 2)
-      .toUpperCase();
-  const userSubtitle = isPreview
-    ? 'Personal Workspace'
-    : user?.email || 'alex.morgan@gmail.com';
-  const userEmail = isPreview ? 'demo@vido.app' : user?.email || 'alex.morgan@gmail.com';
-  const userId = isPreview ? 'demo-user-uid' : user?.id || 'alex-morgan-uid';
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [invitations, setInvitations] = useState<TeamInvitation[]>(propInvitations || []);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const filterRef = useRef<HTMLDivElement>(null);
 
-  const [displayDate, setDisplayDate] = useState<string>(() => propCurrentDate ?? formatTopBarDate());
+  const userEmail = user?.email || 'demo@vido.app';
+  const userName = user?.name || (isPreview ? 'Demo User' : 'Account');
+  const userId = user?.id || 'demo-user-uid';
+  const formattedDate = currentDate || formatTopBarDate();
 
+  // Sync invitations
   useEffect(() => {
-    if (propCurrentDate) {
-      setDisplayDate(propCurrentDate);
+    if (propInvitations) {
+      setInvitations(propInvitations);
       return;
     }
-    const interval = setInterval(() => {
-      setDisplayDate(formatTopBarDate());
-    }, 60000);
-    return () => clearInterval(interval);
-  }, [propCurrentDate]);
-
-  const [internalInvitations, setInternalInvitations] = useState<TeamInvitation[]>([]);
-
-  useEffect(() => {
-    if (propInvitations !== undefined) return;
     const repo = getTeamRepository();
-    const unsubscribe = repo.subscribeToInvitations(userEmail, (invites) => {
-      setInternalInvitations(invites);
+    let mounted = true;
+    repo
+      .getInvitations(userEmail)
+      .then((list) => {
+        if (mounted) setInvitations(list);
+      })
+      .catch(() => undefined);
+    const unsub = repo.subscribeToInvitations(userEmail, (list) => {
+      if (mounted) setInvitations(list);
     });
-    return unsubscribe;
+    return () => {
+      mounted = false;
+      unsub();
+    };
   }, [userEmail, propInvitations]);
 
-  const activeInvitations = propInvitations ?? internalInvitations;
+  // Keyboard shortcuts: Cmd/Ctrl+K or '/' focuses search
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
 
-  const handleRespond = async (invitationId: string, accept: boolean) => {
-    if (onRespondInvitation) {
-      await onRespondInvitation(invitationId, accept);
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      } else if (e.key === '/' && !isTyping) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      } else if (e.key === 'Escape') {
+        setFilterOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, []);
+
+  // Outside click closes filter menu
+  useEffect(() => {
+    const handleDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (filterRef.current && !filterRef.current.contains(target)) {
+        setFilterOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleDown);
+    return () => document.removeEventListener('mousedown', handleDown);
+  }, []);
+
+  const handleRespondInvite = async (invitationId: string, accept: boolean) => {
+    if (propOnRespond) {
+      await propOnRespond(invitationId, accept);
       return;
     }
     const repo = getTeamRepository();
     await repo.respondToInvitation(invitationId, accept, {
       id: userId,
-      email: userEmail,
       name: userName,
+      email: userEmail,
     });
+    setInvitations((prev) => prev.filter((inv) => inv.id !== invitationId));
   };
 
-  // Profile Dropdown state
-  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
-  const { mode: currentThemeMode, setMode: setCelestialMode } = useTheme();
-
-  useEffect(() => {
-    if (!isDropdownOpen) return;
-
-    const handleClickOutside = (event: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setIsDropdownOpen(false);
-      }
+  // Derive clean breadcrumb label
+  const getBreadcrumb = (): { section: string; page: string } => {
+    if (isSettings || location.pathname.startsWith(`${basePath}/settings`)) {
+      return { section: 'Workspace', page: 'Settings' };
+    }
+    if (location.pathname.startsWith(`${basePath}/team/`)) {
+      const teamId = location.pathname.slice(`${basePath}/team/`.length).split('/')[0];
+      const match = teams.find((t) => t.id === teamId);
+      return { section: 'Teams', page: match?.name || 'Team Space' };
+    }
+    const sub = location.pathname.replace(basePath, '').replace(/^\/+/, '').split('/')[0];
+    const map: Record<string, string> = {
+      '': 'Dashboard',
+      dashboard: 'Dashboard',
+      today: 'Today',
+      upcoming: 'Upcoming',
+      tasks: 'All Tasks',
+      'needs-attention': 'Needs Attention',
+      completed: 'Completed',
+      archived: 'Archived',
+      calendar: 'Calendar',
+      analytics: 'Analytics',
     };
+    return { section: 'Workspace', page: map[sub] || 'Dashboard' };
+  };
 
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setIsDropdownOpen(false);
-      }
-    };
-
-    document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('keydown', handleKeyDown);
-
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [isDropdownOpen]);
-
-  const themeOptions: { mode: ThemeMode; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-    { mode: 'auto', label: 'Auto', icon: Sparkles },
-    { mode: 'light', label: 'Day', icon: Sun },
-    { mode: 'evening', label: 'Dusk', icon: Sunset },
-    { mode: 'dark', label: 'Night', icon: Moon },
-  ];
+  const crumb = getBreadcrumb();
 
   return (
-    <header className="sticky top-0 z-20 border-b border-[var(--line-glass)] px-6 sm:px-8 py-3.5 sm:py-4 flex items-center justify-between gap-4 shadow-xs relative">
-      {/* Background glass blur layer isolated to prevent trapping child dropdowns in a backdrop root */}
-      <div className="absolute inset-0 -z-10 glass-panel pointer-events-none" />
-      {/* Workspace Context / Breadcrumb */}
-      <div className="flex items-center gap-2 sm:gap-3">
-        {onToggleSidebar && (
+    <header
+      className={`sticky z-30 h-[72px] bg-[var(--canvas)]/95 backdrop-blur-sm border-b border-[var(--line)] px-4 sm:px-8 flex items-center justify-between gap-3 ${
+        isPreview ? 'top-[42px]' : 'top-0'
+      }`}
+    >
+      {/* Left: Mobile Menu + Compact Logo + Breadcrumb */}
+      <div className="flex items-center gap-3 min-w-0">
+        {onOpenMobileMenu && (
           <button
             type="button"
-            aria-label={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            title={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            onClick={onToggleSidebar}
-            className="p-1.5 rounded-lg border border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--canvas)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] transition-colors cursor-pointer shrink-0"
+            onClick={onOpenMobileMenu}
+            aria-label="Open navigation menu"
+            className="lg:hidden p-2 -ml-2 rounded-[10px] text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface)] border border-transparent hover:border-[var(--line)] cursor-pointer"
           >
-            <PanelLeft className="w-4 h-4" />
+            <Menu className="w-5 h-5" />
           </button>
         )}
-        {isSettingsPage ? (
-          <div className="flex items-center gap-2">
-            <Link
-              to={basePath}
-              className="text-sm sm:text-base font-semibold text-[var(--muted)] hover:text-[var(--ink)] transition-colors flex items-center gap-1.5"
-            >
-              <span>Workspace</span>
-            </Link>
-            <ChevronRight className="w-4 h-4 text-[var(--faint)]" />
-            <span className="text-base sm:text-lg font-bold tracking-tight text-[var(--ink)] flex items-center gap-1.5">
-              <Settings className="w-4 h-4 text-[var(--accent)]" /> Settings
-            </span>
-          </div>
-        ) : (
-          <span className="text-base sm:text-lg font-bold tracking-tight text-[var(--ink)]">Workspace</span>
-        )}
-        {isPreview && (
-          <span className="text-xs font-mono font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-700 border border-amber-500/30 flex items-center gap-1.5 shadow-2xs">
-            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-            Interactive Preview
+
+        <Link
+          to={basePath}
+          className="lg:hidden flex items-center gap-2 shrink-0"
+          aria-label="ViDo Home"
+        >
+          <span
+            className="w-7 h-7 rounded-[9px] bg-[var(--lime)] text-[var(--lime-ink)] flex items-center justify-center font-black text-sm -rotate-[7deg]"
+            aria-hidden="true"
+          >
+            ✓
           </span>
-        )}
+        </Link>
+
+        <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-[14px] min-w-0">
+          <span className="hidden sm:inline text-[var(--muted)] font-medium">
+            {crumb.section}
+          </span>
+          <span className="hidden sm:inline text-[var(--faint)]" aria-hidden="true">
+            /
+          </span>
+          <span className="font-bold text-[var(--ink)] truncate">{crumb.page}</span>
+        </nav>
+
+        <span
+          data-testid="topbar-date"
+          className="hidden xl:inline-block ml-2 pl-3 border-l border-[var(--line)] text-xs text-[var(--faint)] tabular-nums"
+        >
+          {formattedDate}
+        </span>
       </div>
 
-      {/* Right Controls */}
-      <div className="flex items-center gap-3 sm:gap-4">
-        {isSettingsPage ? (
-          <>
-            <span className="hidden md:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[var(--canvas)] text-[var(--muted)] border border-[var(--line)]">
-              <Sliders className="w-3.5 h-3.5 text-[var(--accent)]" /> Preferences & Customization
-            </span>
-            <Link
-              to={basePath}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--line)] bg-[var(--surface)] text-xs font-semibold text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--canvas)] transition-colors cursor-pointer"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" /> Back to Dashboard
-            </Link>
-          </>
-        ) : (
-          <>
-            {/* Search */}
-            <div className="relative hidden sm:block w-64 lg:w-80">
-              <Search className="w-4 h-4 text-[var(--faint)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="search"
-                placeholder="Search tasks..."
-                onFocus={onSearchFocus}
-                className="w-full pl-9 pr-12 py-2 text-sm bg-[var(--canvas)] border border-[var(--line)] rounded-lg text-[var(--ink)] placeholder-[var(--faint)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] transition-all"
-                aria-label="Search tasks"
-              />
-              <kbd className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-mono font-semibold text-[var(--faint)] bg-[var(--surface)] border border-[var(--line)] px-1.5 py-0.5 rounded shadow-2xs pointer-events-none">
-                ⌘K
-              </kbd>
-            </div>
-
-            {/* Filter */}
+      {/* Right: Search + Priority Filter + Notifications + Lime Primary CTA */}
+      <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+        <div className="relative w-[150px] sm:w-[220px] md:w-[250px]">
+          <Search
+            className="w-3.5 h-3.5 text-[var(--muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+            aria-hidden="true"
+          />
+          <input
+            ref={searchInputRef}
+            type="search"
+            value={searchQuery}
+            onChange={(e) => onSearchChange?.(e.target.value)}
+            placeholder="Search tasks..."
+            aria-label="Search tasks"
+            className="w-full pl-8 pr-10 py-2 text-[13.5px] bg-[var(--surface)] border border-[var(--line)] rounded-[10px] text-[var(--ink)] placeholder-[var(--faint)] hover:border-[var(--line-strong)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] transition-colors"
+          />
+          {searchQuery ? (
             <button
               type="button"
-              className="hidden md:inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-[var(--line)] bg-[var(--surface)] text-sm font-medium text-[var(--muted)] hover:bg-[var(--canvas)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] transition-all cursor-pointer"
-              aria-label="Filter tasks"
+              onClick={() => onSearchChange?.('')}
+              aria-label="Clear search"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-[var(--faint)] hover:text-[var(--ink)] cursor-pointer"
             >
-              <Filter className="w-4 h-4 text-[var(--faint)]" />
-              <span className="text-xs">All Priorities</span>
+              <X className="w-3.5 h-3.5" />
             </button>
+          ) : (
+            <kbd className="hidden sm:inline-block absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-mono text-[var(--muted)] bg-[var(--canvas)] border border-[var(--line)] px-1.5 py-0.2 rounded-[5px] pointer-events-none">
+              /
+            </kbd>
+          )}
+        </div>
 
-            {/* Date Badge */}
-            <div className="hidden lg:block">
-              <Badge variant="neutral" size="sm" data-testid="topbar-date" className="text-xs font-medium px-3 py-1">
-                {displayDate}
-              </Badge>
-            </div>
-          </>
-        )}
-
-        {/* Notification Bell */}
-        <NotificationBell
-          invitations={activeInvitations}
-          onRespond={handleRespond}
-        />
-
-        {/* User Profile Circular Avatar & Floating Dropdown */}
-        <div className="relative" ref={dropdownRef}>
+        {/* Priority Filter */}
+        <div ref={filterRef} className="relative">
           <button
             type="button"
+            onClick={() => setFilterOpen((o) => !o)}
             aria-haspopup="menu"
-            aria-expanded={isDropdownOpen}
-            aria-label="User profile menu"
-            onClick={() => setIsDropdownOpen((prev) => !prev)}
-            title={`${userName} ${isPreview ? '(Preview Mode)' : ''}`}
-            className="flex items-center gap-1.5 rounded-full focus-visible:outline-2 focus-visible:outline-[var(--accent)] transition-transform active:scale-95 cursor-pointer group"
+            aria-expanded={filterOpen}
+            aria-label="Filter by priority"
+            className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-[10px] text-xs font-semibold border transition-colors cursor-pointer ${
+              priorityFilter !== 'all'
+                ? 'bg-[var(--accent-soft)] text-[var(--accent-ink)] border-[var(--accent-badge)]'
+                : 'bg-[var(--surface)] text-[var(--muted)] border-[var(--line)] hover:border-[var(--line-strong)] hover:text-[var(--ink)]'
+            }`}
           >
-            <div
-              className={`w-9 h-9 rounded-full font-bold text-xs flex items-center justify-center border shadow-xs transition-all ${isPreview
-                ? 'bg-amber-500/15 text-amber-800 border-amber-500/30 group-hover:border-amber-500/70'
-                : 'bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent)]/30 group-hover:border-[var(--accent)]'
-                }`}
-            >
-              {userInitials}
-            </div>
+            <Filter className="w-3.5 h-3.5" />
+            <span className="hidden md:inline">
+              {priorityFilter === 'all'
+                ? 'Filter'
+                : PRIORITY_OPTIONS.find((p) => p.value === priorityFilter)?.label.replace(' Priority', '')}
+            </span>
           </button>
 
-          {/* Floating Dropdown Card */}
-          {isDropdownOpen && (
+          {filterOpen && (
             <div
               role="menu"
-              aria-label="User profile options"
-              className="absolute right-0 top-full mt-2 w-72 rounded-2xl glass-modal border border-[var(--line-glass)] shadow-2xl p-3 z-50 animate-in fade-in zoom-in-95 duration-150 text-[var(--ink)]"
-              style={{
-                backgroundColor: 'var(--surface-glass-modal)',
-                backdropFilter: 'blur(40px) saturate(220%)',
-                WebkitBackdropFilter: 'blur(40px) saturate(220%)',
-              }}
+              aria-label="Priority filter options"
+              className="absolute right-0 mt-2 w-44 rounded-[13px] bg-[var(--surface)] border border-[var(--line)] shadow-[0_12px_32px_rgba(36,43,32,0.12)] py-1.5 z-50"
             >
-              {/* 1. User Identity Header */}
-              <div className="p-2 mb-2 pb-3 border-b border-[var(--line-glass)] flex items-center gap-3">
-                <div
-                  className={`w-10 h-10 rounded-full font-bold text-sm flex items-center justify-center border shadow-xs shrink-0 ${isPreview
-                    ? 'bg-amber-500/15 text-amber-800 border-amber-500/30'
-                    : 'bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent)]/30'
-                    }`}
-                >
-                  {userInitials}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-sm font-bold text-[var(--ink)] block truncate">
-                      {userName}
-                    </span>
-                    {isPreview && (
-                      <span className="text-[10px] font-mono font-bold uppercase px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 border border-amber-200 shrink-0">
-                        Demo
-                      </span>
-                    )}
-                  </div>
-                  <span className="text-xs text-[var(--muted)] block truncate">
-                    {userSubtitle}
-                  </span>
-                </div>
-              </div>
-
-              {/* 2. Atmosphere Theme Switcher */}
-              <div className="px-2 py-1.5 mb-2">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--faint)] mb-2">
-                  Atmosphere & Theme
-                </div>
-                <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[var(--canvas)] border border-[var(--line-glass)]">
-                  {themeOptions.map((option) => {
-                    const Icon = option.icon;
-                    const isActive = currentThemeMode === option.mode;
-                    return (
-                      <button
-                        key={option.mode}
-                        type="button"
-                        onClick={() => setCelestialMode(option.mode)}
-                        aria-pressed={isActive}
-                        title={`Switch theme to ${option.label}`}
-                        className={`flex flex-col items-center justify-center py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${isActive
-                          ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-semibold shadow-2xs border border-[var(--accent)]/30'
-                          : 'text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-glass)]'
-                          }`}
-                      >
-                        <Icon className="w-3.5 h-3.5 mb-0.5" />
-                        <span className="text-[10px] leading-tight">{option.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* 3. Navigation Links */}
-              <div className="space-y-0.5 border-t border-[var(--line-glass)] pt-2">
-                <Link
-                  to={`${basePath}/settings`}
-                  role="menuitem"
-                  onClick={(e) => {
-                    if (onOpenSettings) {
-                      e.preventDefault();
-                      onOpenSettings();
-                    }
-                    setIsDropdownOpen(false);
-                  }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-glass)]/80 transition-colors"
-                >
-                  <Settings className="w-4 h-4 text-[var(--accent)]" />
-                  <span>Workspace Settings</span>
-                </Link>
-              </div>
-
-              {/* 4. Sign Out / Exit Demo */}
-              {onSignOut && (
-                <div className="pt-1.5 mt-1.5 border-t border-[var(--line-glass)]">
+              {PRIORITY_OPTIONS.map((opt) => {
+                const selected = priorityFilter === opt.value;
+                return (
                   <button
+                    key={opt.value}
                     type="button"
-                    role="menuitem"
+                    role="menuitemradio"
+                    aria-checked={selected}
                     onClick={() => {
-                      setIsDropdownOpen(false);
-                      onSignOut();
+                      onPriorityFilterChange?.(opt.value);
+                      setFilterOpen(false);
                     }}
-                    aria-label="Sign out"
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-red-500 hover:text-red-600 hover:bg-red-500/10 transition-colors cursor-pointer text-left"
+                    className={`w-full flex items-center justify-between px-3.5 py-2 text-xs font-semibold text-left transition-colors cursor-pointer ${
+                      selected
+                        ? 'bg-[var(--accent-soft)] text-[var(--accent-ink)]'
+                        : 'text-[var(--ink)] hover:bg-[var(--surface-hover)]'
+                    }`}
                   >
-                    <LogOut className="w-4 h-4" />
-                    <span>{isPreview ? 'Exit Preview' : 'Sign Out'}</span>
+                    <span>{opt.label}</span>
+                    {selected && <Check className="w-3.5 h-3.5 text-[var(--accent)]" />}
                   </button>
-                </div>
-              )}
+                );
+              })}
             </div>
           )}
         </div>
+
+        <NotificationBell
+          invitations={invitations}
+          onRespond={handleRespondInvite}
+        />
+
+        {onNewTaskClick && (
+          <Button
+            type="button"
+            variant="primary"
+            size="md"
+            onClick={onNewTaskClick}
+            className="px-3.5 sm:px-4 py-2 text-[13.5px] font-bold"
+          >
+            <Plus className="w-4 h-4 stroke-[2.5]" />
+            <span className="hidden sm:inline">New Task</span>
+          </Button>
+        )}
       </div>
     </header>
   );

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { SettingsView } from './SettingsView';
 
 describe('SettingsView', () => {
@@ -26,9 +26,15 @@ describe('SettingsView', () => {
     // Switch to Theme & Appearance tab
     fireEvent.click(screen.getByRole('tab', { name: /theme & appearance/i }));
     expect(screen.getByRole('heading', { name: /appearance & themes/i })).toBeInTheDocument();
-    expect(screen.getByText('Auto (Clock)')).toBeInTheDocument();
-    expect(screen.getByText('Always Sun')).toBeInTheDocument();
-    expect(screen.getByText('Always Moon')).toBeInTheDocument();
+    const lightGroup = screen.getByTestId('theme-group-light');
+    const darkGroup = screen.getByTestId('theme-group-dark');
+    expect(within(lightGroup).getByRole('heading', { name: /light themes/i })).toBeInTheDocument();
+    expect(within(darkGroup).getByRole('heading', { name: /dark themes/i })).toBeInTheDocument();
+    expect(within(lightGroup).getByText('Chartreuse Sage')).toBeInTheDocument();
+    expect(within(lightGroup).getByText('Midnight Lavender')).toBeInTheDocument();
+    expect(within(lightGroup).getByText('Terracotta Linen')).toBeInTheDocument();
+    expect(within(lightGroup).getByText('Coastal Mist')).toBeInTheDocument();
+    expect(within(darkGroup).getByText('Forest Night')).toBeInTheDocument();
 
     // Switch to Personalised Categories tab
     fireEvent.click(screen.getByRole('tab', { name: /personalised categories/i }));
@@ -43,39 +49,21 @@ describe('SettingsView', () => {
     expect(screen.getByRole('heading', { name: /workspace actions/i })).toBeInTheDocument();
   });
 
-  it('renders celestial atmosphere theme controls and excludes obsolete accent cards', () => {
+  it('switches active theme and updates document data-accent attribute', () => {
     localStorage.clear();
     render(<SettingsView isPreview={true} initialSection="theme" />);
 
-    expect(screen.getByText('Celestial Horizon Atmosphere')).toBeInTheDocument();
-    expect(screen.getByTestId('theme-mode-auto')).toBeInTheDocument();
-    expect(screen.getByTestId('theme-mode-light')).toBeInTheDocument();
-    expect(screen.getByTestId('theme-mode-evening')).toBeInTheDocument();
-    expect(screen.getByTestId('theme-mode-dark')).toBeInTheDocument();
-    expect(screen.queryByTestId('accent-card-green')).not.toBeInTheDocument();
-  });
+    const greenCard = screen.getByTestId('accent-card-green');
+    fireEvent.click(greenCard);
 
-  it('switches celestial atmosphere theme mode and updates document and storage', () => {
-    localStorage.clear();
-    render(<SettingsView isPreview={true} initialSection="theme" />);
+    expect(document.documentElement.getAttribute('data-accent')).toBe('green');
+    expect(localStorage.getItem('vido_accent')).toBe('green');
 
-    const eveningBtn = screen.getByTestId('theme-mode-evening');
-    fireEvent.click(eveningBtn);
+    const indigoCard = screen.getByTestId('accent-card-indigo');
+    fireEvent.click(indigoCard);
 
-    expect(document.documentElement.getAttribute('data-theme')).toBe('evening');
-    expect(localStorage.getItem('vido_theme_mode')).toBe('evening');
-
-    const darkBtn = screen.getByTestId('theme-mode-dark');
-    fireEvent.click(darkBtn);
-
-    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
-    expect(localStorage.getItem('vido_theme_mode')).toBe('dark');
-
-    const lightBtn = screen.getByTestId('theme-mode-light');
-    fireEvent.click(lightBtn);
-
-    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
-    expect(localStorage.getItem('vido_theme_mode')).toBe('light');
+    expect(document.documentElement.getAttribute('data-accent')).toBe('indigo');
+    expect(localStorage.getItem('vido_accent')).toBe('indigo');
   });
 
   it('allows updating user profile display name in account section', () => {
@@ -172,5 +160,22 @@ describe('SettingsView', () => {
     const deleteBtn = screen.getByRole('button', { name: /delete fitness & health category/i });
     fireEvent.click(deleteBtn);
     expect(handleDeleteCat).toHaveBeenCalledWith('fitness');
+  });
+
+  it('toggles the optional Daily Goal plugin and persists its target', () => {
+    localStorage.clear();
+    render(<SettingsView isPreview={true} initialSection="preferences" />);
+
+    const toggle = screen.getByRole('switch', { name: /enable daily goal plugin/i });
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    expect(screen.queryByLabelText(/daily target/i)).not.toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    expect(localStorage.getItem('vido_plugin_daily_goal')).toBe('true');
+
+    const targetInput = screen.getByLabelText(/daily target/i);
+    fireEvent.change(targetInput, { target: { value: '8' } });
+    expect(localStorage.getItem('vido_plugin_daily_goal_target')).toBe('8');
   });
 });

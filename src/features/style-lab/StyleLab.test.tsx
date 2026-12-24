@@ -1,86 +1,60 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect } from 'vitest';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { BrowserRouter } from 'react-router-dom';
 import { StyleLab } from './StyleLab';
-import { ThemeProvider, THEME_STORAGE_KEY } from '../../lib/theme';
 
 describe('StyleLab', () => {
-  beforeEach(() => {
-    localStorage.clear();
-    document.documentElement.removeAttribute('data-theme');
-    document.documentElement.classList.remove('dark');
-  });
-
-  it('renders title, celestial mode options, and accent options', () => {
+  it('renders title and Momentum accent options grouped by light and dark', () => {
     render(
       <BrowserRouter>
-        <ThemeProvider>
-          <StyleLab />
-        </ThemeProvider>
+        <StyleLab />
       </BrowserRouter>
     );
 
     expect(screen.getByRole('heading', { name: /ViDo Theme & Accent Lab/i })).toBeInTheDocument();
-    expect(screen.getByText('Auto (Celestial Clock)')).toBeInTheDocument();
-    expect(screen.getByText('Light (Always Sun)')).toBeInTheDocument();
-    expect(screen.getByText('Evening (Sunset)')).toBeInTheDocument();
-    expect(screen.getByText('Dark (Always Moon)')).toBeInTheDocument();
-    expect(screen.getByText('Cobalt Blue')).toBeInTheDocument();
-    expect(screen.getByText('Deep Indigo')).toBeInTheDocument();
-    expect(screen.getByText('Forest Green')).toBeInTheDocument();
+    const lightGroup = screen.getByTestId('theme-group-light');
+    const darkGroup = screen.getByTestId('theme-group-dark');
+    expect(within(lightGroup).getByRole('heading', { name: /light themes/i })).toBeInTheDocument();
+    expect(within(darkGroup).getByRole('heading', { name: /dark themes/i })).toBeInTheDocument();
+    expect(within(lightGroup).getByText('Chartreuse Sage')).toBeInTheDocument();
+    expect(within(lightGroup).getByText('Midnight Lavender')).toBeInTheDocument();
+    expect(within(lightGroup).getByText('Terracotta Linen')).toBeInTheDocument();
+    expect(within(lightGroup).getByText('Coastal Mist')).toBeInTheDocument();
+    expect(within(darkGroup).getByText('Forest Night')).toBeInTheDocument();
   });
 
-  it('switches celestial theme mode on selection', () => {
+  it('switches active accent theme on selection and persists it', () => {
+    localStorage.clear();
+    document.documentElement.removeAttribute('data-accent');
     render(
       <BrowserRouter>
-        <ThemeProvider>
-          <StyleLab />
-        </ThemeProvider>
+        <StyleLab />
       </BrowserRouter>
     );
 
-    // Switch to dark mode
-    const darkBtn = screen.getByTestId('stylelab-theme-dark');
-    fireEvent.click(darkBtn);
-    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
-    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark');
-
-    // Switch to light mode
-    const lightBtn = screen.getByTestId('stylelab-theme-light');
-    fireEvent.click(lightBtn);
-    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
-    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
-  });
-
-  it('switches active accent theme on selection', () => {
-    render(
-      <BrowserRouter>
-        <ThemeProvider>
-          <StyleLab />
-        </ThemeProvider>
-      </BrowserRouter>
-    );
-
-    // Initial default is blue
     expect(document.documentElement.getAttribute('data-accent')).toBe('blue');
 
-    // Click Deep Indigo
-    const indigoCard = screen.getByTestId('accent-card-indigo');
-    fireEvent.click(indigoCard);
+    fireEvent.click(screen.getByTestId('accent-card-indigo'));
     expect(document.documentElement.getAttribute('data-accent')).toBe('indigo');
+    expect(localStorage.getItem('vido_accent')).toBe('indigo');
 
-    // Click Forest Green
-    const greenCard = screen.getByTestId('accent-card-green');
-    fireEvent.click(greenCard);
+    fireEvent.click(screen.getByTestId('accent-card-ocean'));
+    expect(document.documentElement.getAttribute('data-accent')).toBe('ocean');
+    expect(localStorage.getItem('vido_accent')).toBe('ocean');
+
+    fireEvent.click(screen.getByTestId('accent-card-obsidian'));
+    expect(document.documentElement.getAttribute('data-accent')).toBe('obsidian');
+    expect(localStorage.getItem('vido_accent')).toBe('obsidian');
+
+    fireEvent.click(screen.getByTestId('accent-card-green'));
     expect(document.documentElement.getAttribute('data-accent')).toBe('green');
+    expect(localStorage.getItem('vido_accent')).toBe('green');
   });
 
   it('renders component testing controls', () => {
     render(
       <BrowserRouter>
-        <ThemeProvider>
-          <StyleLab />
-        </ThemeProvider>
+        <StyleLab />
       </BrowserRouter>
     );
 
