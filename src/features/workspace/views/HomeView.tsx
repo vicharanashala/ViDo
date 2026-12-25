@@ -43,6 +43,7 @@ export interface HomeViewProps {
   dashboard?: HomeDashboardTasks;
   /** Top Timeline x Priority insights for the dashboard focus card. */
   insights?: TaskNotification[];
+  onInsightAction?: (insight: TaskNotification, action: 'accepted' | 'dismissed') => void;
   onOpenTask?: (taskId: string) => void;
   initialTab?: 'dashboard' | 'tasks';
   initialStatus?: 'today' | 'needsAttention' | 'upcoming' | 'completed' | 'all';
@@ -117,6 +118,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   categories = DEFAULT_CATEGORIES,
   dashboard: propDashboard,
   insights = [],
+  onInsightAction,
   onOpenTask,
   initialTab = 'dashboard',
   initialStatus,
@@ -1252,7 +1254,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         <li key={insight.id}>
                           <button
                             type="button"
-                            onClick={() => onOpenTask?.(insight.targetTaskId)}
+                            onClick={() => {
+                              onInsightAction?.(insight, 'accepted');
+                              onOpenTask?.(insight.targetTaskId);
+                            }}
                             className="w-full text-left rounded-[10px] border border-[var(--lavender-line)] bg-[var(--surface)]/70 px-3 py-2 hover:bg-[var(--surface)] transition-colors cursor-pointer"
                           >
                             <span className="flex items-center justify-between gap-2">

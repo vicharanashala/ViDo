@@ -1,6 +1,7 @@
 import type { SampleTask } from './sampleTasks';
 import type { CalendarEvent } from './calendar';
 import { resolveDueTime } from './taskDeadline';
+import type { Insight } from './insight';
 
 export type NotificationUrgency = 'critical' | 'urgent' | 'attention';
 export type NotificationTimeline = 'overdue' | 'due_today' | 'due_soon' | 'later';
@@ -9,13 +10,10 @@ export type TaskNotificationType =
   | 'stale_task'
   | 'follow_up_prompt';
 
-export interface TaskNotification {
-  id: string;
+export interface TaskNotification extends Insight {
   scope: 'personal';
   type: TaskNotificationType;
   targetTaskId: string;
-  title: string;
-  reason: string;
   urgency: NotificationUrgency;
   timeline: NotificationTimeline;
   confidence: number;
@@ -123,7 +121,8 @@ export function getTaskTimeline(
  */
 export function getTaskUrgency(
   task: SampleTask,
-  now: Date
+  now: Date,
+  postponementCount = 0
 ): TaskUrgencyAssessment | null {
   if (task.state !== 'active' || task.isArchived) return null;
 
@@ -135,13 +134,15 @@ export function getTaskUrgency(
   const dueLabel = formatShortDate(task.dueDate);
   const checkpoints = getSortedCheckpoints(task);
   const noCheckpointSuffix = checkpoints.length === 0 ? ' with no checkpoint logged yet' : '';
+  const postponementSuffix =
+    postponementCount >= 2 ? ` Pushed back ${postponementCount} times.` : '';
 
   if (timeline === 'overdue') {
     return {
       urgency: 'critical',
       timeline,
       type: 'deadline_risk',
-      reason: `Overdue since ${dueLabel} — reschedule or log a checkpoint?`,
+      reason: `Overdue since ${dueLabel} — reschedule or log a checkpoint?${postponementSuffix}`,
     };
   }
 
@@ -151,14 +152,14 @@ export function getTaskUrgency(
         urgency: 'critical',
         timeline,
         type: 'deadline_risk',
-        reason: `High priority, due today at ${dueTime}${noCheckpointSuffix}.`,
+        reason: `High priority, due today at ${dueTime}${noCheckpointSuffix}.${postponementSuffix}`,
       };
     }
     return {
       urgency: 'urgent',
       timeline,
       type: 'deadline_risk',
-      reason: `${priorityLabel(task.priority)} due today at ${dueTime}${noCheckpointSuffix}.`,
+      reason: `${priorityLabel(task.priority)} due today at ${dueTime}${noCheckpointSuffix}.${postponementSuffix}`,
     };
   }
 
@@ -171,7 +172,7 @@ export function getTaskUrgency(
         urgency: 'urgent',
         timeline,
         type: 'deadline_risk',
-        reason: `High priority, due ${dueLabel} (${daysLeft} day${daysLeft === 1 ? '' : 's'} left)${noCheckpointSuffix}.`,
+        reason: `High priority, due ${dueLabel} (${daysLeft} day${daysLeft === 1 ? '' : 's'} left)${noCheckpointSuffix}.${postponementSuffix}`,
       };
     }
     if (priority === 'medium') {
@@ -179,7 +180,7 @@ export function getTaskUrgency(
         urgency: 'attention',
         timeline,
         type: 'deadline_risk',
-        reason: `Due ${dueLabel} (${daysLeft} day${daysLeft === 1 ? '' : 's'} left).`,
+        reason: `Due ${dueLabel} (${daysLeft} day${daysLeft === 1 ? '' : 's'} left).${postponementSuffix}`,
       };
     }
   }
@@ -221,13 +222,18 @@ export function buildTaskNotifications(
   now: Date,
   options?: {
     isDismissed?: (notification: TaskNotification) => boolean;
+    getPostponementCount?: (taskId: string) => number;
     limit?: number;
   }
 ): TaskNotification[] {
   const notifications: TaskNotification[] = [];
 
   for (const task of tasks) {
-    const assessment = getTaskUrgency(task, now);
+    const assessment = getTaskUrgency(
+      task,
+      now,
+      options?.getPostponementCount?.(task.id) ?? 0
+    );
     if (!assessment) continue;
 
     const notification: TaskNotification = {

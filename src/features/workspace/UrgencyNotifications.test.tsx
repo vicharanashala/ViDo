@@ -47,16 +47,23 @@ describe('Urgency notifications UI', () => {
     expect(onDismissNotification).toHaveBeenCalledWith(sampleInsight);
   });
 
-  it('shows top focus picks on the dashboard and opens the selected task', () => {
+  it('shows top focus picks on the dashboard, opens the task, and records feedback', () => {
     const onOpenTask = vi.fn();
+    const onInsightAction = vi.fn();
     render(
-      <HomeView insights={[sampleInsight]} onOpenTask={onOpenTask} onTaskClick={vi.fn()} />
+      <HomeView
+        insights={[sampleInsight]}
+        onOpenTask={onOpenTask}
+        onInsightAction={onInsightAction}
+        onTaskClick={vi.fn()}
+      />
     );
 
     expect(screen.getByText('Top focus picks')).toBeInTheDocument();
     expect(screen.getByText('Review quarterly report')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /review quarterly report/i }));
+    expect(onInsightAction).toHaveBeenCalledWith(sampleInsight, 'accepted');
     expect(onOpenTask).toHaveBeenCalledWith('task-1');
   });
 

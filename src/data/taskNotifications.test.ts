@@ -156,6 +156,18 @@ describe('buildTaskNotifications', () => {
     });
     expect(dismissed.map((n) => n.targetTaskId)).toEqual(['overdue', 'today-medium']);
   });
+
+  it('explains repeated postponements without inflating urgency', () => {
+    const tasks = [
+      makeTask({ id: 'pushed', dueDate: '2026-11-17', dueTime: '17:00', priority: 'high' }),
+    ];
+    const [notification] = buildTaskNotifications(tasks, NOW, {
+      getPostponementCount: (taskId) => (taskId === 'pushed' ? 3 : 0),
+    });
+    expect(notification.reason).toContain('Pushed back 3 times.');
+    expect(notification.readiness).toBe('cold');
+    expect(notification.source).toBe('rule');
+  });
 });
 
 describe('getDeadlineAlignmentHint', () => {
