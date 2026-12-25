@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { NotificationBell } from '../teams/NotificationBell';
+import type { TaskNotification } from '../../data/taskNotifications';
 import { getTeamRepository } from '../teams/teamRepository';
 import { Team, TeamInvitation } from '../teams/types';
 import { formatTopBarDate } from '../../utils/dateUtils';
@@ -36,6 +37,9 @@ export interface WorkspaceTopBarProps {
   onSignOut?: () => void;
   invitations?: TeamInvitation[];
   onRespondInvitation?: (invitationId: string, accept: boolean) => Promise<void>;
+  insights?: TaskNotification[];
+  onOpenTask?: (taskId: string) => void;
+  onDismissNotification?: (notification: TaskNotification) => void;
   currentDate?: string;
   basePath?: string;
   isSettings?: boolean;
@@ -69,6 +73,9 @@ export const WorkspaceTopBar: React.FC<WorkspaceTopBarProps> = ({
   onNewTaskClick,
   invitations: propInvitations,
   onRespondInvitation: propOnRespond,
+  insights,
+  onOpenTask,
+  onDismissNotification,
   currentDate,
   basePath = '/preview',
   isSettings = false,
@@ -327,6 +334,9 @@ export const WorkspaceTopBar: React.FC<WorkspaceTopBarProps> = ({
         <NotificationBell
           invitations={invitations}
           onRespond={handleRespondInvite}
+          insights={insights}
+          onOpenTask={onOpenTask}
+          onDismissNotification={onDismissNotification}
         />
 
         {onNewTaskClick && (

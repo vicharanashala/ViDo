@@ -44,6 +44,12 @@ import { Team } from '../teams/types';
 import { useCalendar } from './useCalendar';
 import { usePlanningTargets } from './usePlanningTargets';
 import { useCategories } from './useCategories';
+import { buildTaskNotifications } from '../../data/taskNotifications';
+import {
+  isNotificationDismissed,
+  useNotificationDismissals,
+} from '../../lib/notificationPreferences';
+import { useUrgencyNotificationsPlugin } from '../../lib/pluginPreferences';
 import {
   fetchUserTasks,
   createUserTask,
@@ -310,6 +316,8 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
   const [restoringTaskIds, setRestoringTaskIds] = useState<Set<string>>(
     () => new Set()
   );
+  const { dismissals, dismiss: dismissNotification } = useNotificationDismissals();
+  const { enabled: urgencyNotificationsEnabled } = useUrgencyNotificationsPlugin();
   const toastTimeoutRef = useRef<number | null>(null);
   const pendingDeletionOverridesRef = useRef(
     new Map<string, PendingTaskDeletion | null>()
@@ -483,6 +491,19 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
   const handleTaskClick = (task: SampleTask) => {
     setSelectedTask(task);
     setIsDetailOpen(true);
+  };
+
+  const insights = useMemo(() => {
+    if (!urgencyNotificationsEnabled) return [];
+    return buildTaskNotifications(tasks, isPreview ? PREVIEW_NOW : new Date(), {
+      isDismissed: (notification) => isNotificationDismissed(notification, dismissals),
+      limit: 12,
+    });
+  }, [tasks, isPreview, urgencyNotificationsEnabled, dismissals]);
+
+  const handleOpenNotificationTask = (taskId: string) => {
+    const task = tasks.find((candidate) => candidate.id === taskId);
+    if (task) handleTaskClick(task);
   };
 
   const handleCreateTask = (newTask: SampleTask) => {
@@ -973,6 +994,11 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
               completed: views.completed.length,
               archived: views.archived.length,
             }}
+            insights={insights}
+            onOpenTask={handleOpenNotificationTask}
+            onDismissNotification={(notification) =>
+              dismissNotification(notification.targetTaskId, notification.type)
+            }
             onRespondInvitation={async (invitationId, accept) => {
               const repo = getTeamRepository();
               await repo.respondToInvitation(invitationId, accept, user);
@@ -995,6 +1021,8 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
                     categories={categoriesState.categories}
                     dashboard={dashboard}
                     now={isPreview ? PREVIEW_NOW : undefined}
+                    insights={insights.slice(0, 3)}
+                    onOpenTask={handleOpenNotificationTask}
                     initialTab="dashboard"
                     searchQuery={searchQuery}
                     priorityFilter={priorityFilter}
@@ -1247,6 +1275,8 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
         now={isPreview ? PREVIEW_NOW : undefined}
         categories={categoriesState.categories}
         onAddCategory={categoriesState.addCategory}
+        tasks={tasks}
+        events={calendar.events}
       />
 
       <CreateTeamModal

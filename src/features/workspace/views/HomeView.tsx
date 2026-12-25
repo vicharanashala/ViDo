@@ -28,6 +28,7 @@ import {
   getCurrentTimeString,
 } from '../../../utils/dateUtils';
 import { useDailyGoalPlugin } from '../../../lib/pluginPreferences';
+import type { TaskNotification } from '../../../data/taskNotifications';
 
 export interface HomeViewProps {
   isPreview?: boolean;
@@ -40,6 +41,9 @@ export interface HomeViewProps {
   tasks?: SampleTask[];
   categories?: UserCategory[];
   dashboard?: HomeDashboardTasks;
+  /** Top Timeline x Priority insights for the dashboard focus card. */
+  insights?: TaskNotification[];
+  onOpenTask?: (taskId: string) => void;
   initialTab?: 'dashboard' | 'tasks';
   initialStatus?: 'today' | 'needsAttention' | 'upcoming' | 'completed' | 'all';
   searchQuery?: string;
@@ -112,6 +116,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
   tasks,
   categories = DEFAULT_CATEGORIES,
   dashboard: propDashboard,
+  insights = [],
+  onOpenTask,
   initialTab = 'dashboard',
   initialStatus,
   searchQuery = '',
@@ -1230,18 +1236,51 @@ export const HomeView: React.FC<HomeViewProps> = ({
               )}
             </div>
 
-            {/* 3. Soft Lavender Focus Tip Card (Momentum .focus) */}
+            {/* 3. Soft Lavender Focus Card — top Timeline x Priority picks, or a calm tip */}
             <div className="rounded-[19px] bg-[var(--lavender)] border border-[var(--lavender-line)] p-5 flex items-start gap-3">
               <span className="w-8 h-8 rounded-[9px] bg-[var(--lavender-icon)] text-[var(--lavender-ink)] flex items-center justify-center shrink-0">
                 <Sparkles className="w-4 h-4" />
               </span>
-              <div className="min-w-0">
-                <h3 className="font-display font-bold text-[15px] text-[var(--lavender-ink)] leading-snug">
-                  One thing at a time.
-                </h3>
-                <p className="text-[12px] text-[var(--lavender-body)] leading-relaxed mt-1">
-                  Pick your top priority, leave a short checkpoint note, and protect your calm focus.
-                </p>
+              <div className="min-w-0 flex-1">
+                {insights.length > 0 ? (
+                  <>
+                    <h3 className="font-display font-bold text-[15px] text-[var(--lavender-ink)] leading-snug">
+                      Top focus picks
+                    </h3>
+                    <ul className="mt-2 space-y-2.5">
+                      {insights.map((insight) => (
+                        <li key={insight.id}>
+                          <button
+                            type="button"
+                            onClick={() => onOpenTask?.(insight.targetTaskId)}
+                            className="w-full text-left rounded-[10px] border border-[var(--lavender-line)] bg-[var(--surface)]/70 px-3 py-2 hover:bg-[var(--surface)] transition-colors cursor-pointer"
+                          >
+                            <span className="flex items-center justify-between gap-2">
+                              <span className="text-[12px] font-bold text-[var(--lavender-ink)] truncate">
+                                {insight.title}
+                              </span>
+                              <span className="text-[10px] font-bold uppercase tracking-wide text-[var(--lavender-ink)]/80 shrink-0">
+                                {insight.urgency}
+                              </span>
+                            </span>
+                            <span className="block text-[11px] text-[var(--lavender-body)] leading-relaxed mt-0.5">
+                              {insight.reason}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                ) : (
+                  <>
+                    <h3 className="font-display font-bold text-[15px] text-[var(--lavender-ink)] leading-snug">
+                      One thing at a time.
+                    </h3>
+                    <p className="text-[12px] text-[var(--lavender-body)] leading-relaxed mt-1">
+                      Pick your top priority, leave a short checkpoint note, and protect your calm focus.
+                    </p>
+                  </>
+                )}
               </div>
             </div>
           </aside>

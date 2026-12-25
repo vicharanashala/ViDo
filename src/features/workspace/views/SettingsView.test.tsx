@@ -178,4 +178,20 @@ describe('SettingsView', () => {
     fireEvent.change(targetInput, { target: { value: '8' } });
     expect(localStorage.getItem('vido_plugin_daily_goal_target')).toBe('8');
   });
+
+  it('toggles the optional Urgency Notifications plugin and persists the preference', () => {
+    localStorage.clear();
+    render(<SettingsView isPreview={true} initialSection="preferences" />);
+
+    const toggle = screen.getByRole('switch', { name: /enable urgency notifications plugin/i });
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    expect(localStorage.getItem('vido_plugin_urgency_notifications')).toBe('false');
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    expect(localStorage.getItem('vido_plugin_urgency_notifications')).toBe('true');
+  });
 });

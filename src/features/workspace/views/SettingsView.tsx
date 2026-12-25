@@ -21,7 +21,10 @@ import {
   CATEGORY_COLOR_OPTIONS,
   type UserCategory,
 } from '../../../data/categories';
-import { useDailyGoalPlugin } from '../../../lib/pluginPreferences';
+import {
+  useDailyGoalPlugin,
+  useUrgencyNotificationsPlugin,
+} from '../../../lib/pluginPreferences';
 
 export type AccentCandidate = 'blue' | 'indigo' | 'green' | 'ocean' | 'obsidian';
 
@@ -180,6 +183,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   // Preference & Plugin state
   const dailyGoal = useDailyGoalPlugin();
+  const urgencyNotifications = useUrgencyNotificationsPlugin();
   const [defaultCategory, setDefaultCategory] = useState<string>(() => {
     try {
       const saved = localStorage.getItem('vido_pref_category');
@@ -841,6 +845,35 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       />
                     </div>
                   )}
+                </div>
+
+                <div className="pt-4 border-t border-[var(--line)] flex items-start justify-between gap-4">
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-[var(--ink)]">Urgency Notifications</p>
+                    <p className="text-xs text-[var(--muted)] mt-0.5 leading-relaxed">
+                      Highlight critical and urgent deadlines from the Timeline &amp; Priority matrix in the notification bell and dashboard focus picks.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={urgencyNotifications.enabled}
+                    aria-label="Enable Urgency Notifications plugin"
+                    onClick={() => urgencyNotifications.setEnabled(!urgencyNotifications.enabled)}
+                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
+                      urgencyNotifications.enabled
+                        ? 'bg-[var(--lime)] border-[var(--accent)]/40'
+                        : 'bg-[var(--rail)] border-[var(--line-strong)]'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 rounded-full transition-transform ${
+                        urgencyNotifications.enabled
+                          ? 'translate-x-6 bg-[var(--lime-ink)]'
+                          : 'translate-x-1 bg-[var(--muted)]'
+                      }`}
+                    />
+                  </button>
                 </div>
               </div>
             </section>
