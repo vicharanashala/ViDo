@@ -1,12 +1,49 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Contributing to ViDo — ViDo</title><link rel="stylesheet" href="../guide.css"></head><body><header class="masthead"><a class="brand" href="../index.html"><span class="brand-mark">V</span> ViDo <small>An interactive wiki for an interactive to-do</small></a><nav aria-label="Documentation"><a href="../index.html">Home</a><a href="../user.html" >For users</a><a href="../developer.html" aria-current="location">For developers</a></nav></header>
-<main class="dev-wiki guide-page chapter">
-<div class="wiki-intro"><a href="../developer.html">Developer guide</a><h1>Contributing to ViDo</h1></div>
-<div class="guide-layout"><details class="guide-outline" open><summary>Developer’s handbook</summary><nav aria-label="Developer’s handbook"><a href="contribution.html" aria-current="page">Contributing to ViDo</a>
-<a href="openspec.html">Working with OpenSpec</a>
-<a href="working-with-agents.html">Working with coding agents</a>
-<a href="folder-structure.html">Repository structure</a>
-<a href="intelligent-layer.html">Intelligent layer plan</a></nav></details>
-<div class="guide-body">  <p>Copy this prompt and paste it into your coding agent.</p>
+<main class="dev-wiki developer-layout guide-page chapter">
+
+<div class="guide-layout">
+<aside class="guide-outline outline-groups" aria-label="Developer navigation">
+  <details open>
+    <summary><a href="../developer.html">Developer guide</a></summary>
+    <nav aria-label="Developer guide">
+      <a href="../developer.html#principles">Principles</a>
+      <a href="../developer.html#milestones">Milestones</a>
+      <a href="../developer.html#status">Current work</a>
+      <a href="../developer.html#architecture">Architecture</a>
+      <a href="../developer.html#tree">Repository tree</a>
+      <a href="../developer.html#stack">Tech stack</a>
+      <a href="../developer.html#setup">Local setup</a>
+      <a href="../developer.html#testing">Testing</a>
+      <a href="../developer.html#contribute">Contribute</a>
+    </nav>
+  </details>
+  <details open>
+    <summary><a href="../developer/intelligent-layer.html">Intelligent layer</a></summary>
+    <nav aria-label="Intelligent layer">
+      <a href="../developer/intelligent-layer.html#without-llm">Without an AI / LLM?</a>
+      <a href="../developer/intelligent-layer.html#no-data">Cold Start (no data yet)</a>
+      <a href="../developer/intelligent-layer.html#per-person">4 model structures</a>
+      <a href="../developer/intelligent-layer.html#where-it-runs">Browser or server?</a>
+      <a href="../developer/intelligent-layer.html#not-annoying">Keeping it helpful</a>
+      <a href="../developer/intelligent-layer.html#missing-data">What data is missing?</a>
+      <a href="../developer/intelligent-layer.html#rollout">How we roll it out</a>
+      <a href="../developer/intelligent-layer.html#decisions">Still to decide</a>
+    </nav>
+  </details>
+  <details open>
+    <summary><a href="../developer.html#contribute">Developer’s handbook</a></summary>
+    <nav aria-label="Developer’s handbook">
+      <a href="../developer/contribution.html" aria-current="page">Contributing to ViDo</a>
+      <a href="../developer/openspec.html">Working with OpenSpec</a>
+      <a href="../developer/working-with-agents.html">Working with coding agents</a>
+      <a href="../developer/folder-structure.html">Repository structure</a>
+    </nav>
+  </details>
+</aside>
+<div class="guide-body">
+<div class="wiki-intro"><h1>Contributing to ViDo</h1></div>
+
+  <p>Copy this prompt and paste it into your coding agent.</p>
   <div class="agent-setup">
     <h3 class="prompt-title"><svg class="prompt-sparkle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M12 2c.8 5.5 2.5 7.2 8 8-5.5.8-7.2 2.5-8 8-.8-5.5-2.5-7.2-8-8 5.5-.8 7.2-2.5 8-8Z"/><path d="M19 15c.3 2 1 2.7 3 3-2 .3-2.7 1-3 3-.3-2-1-2.7-3-3 2-.3 2.7-1 3-3Z"/></svg> ViDo local setup prompt</h3>
     <div class="prompt-box"><button type="button" id="copy-setup" aria-label="Copy setup prompt" title="Copy setup prompt"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>
@@ -35,11 +72,12 @@ git pull --ff-only upstream main
 git switch -c fix/123-task-date-label</code></pre>
   <p>Replace 123 with the actual bug issue number. Choose a branch name that describes your change, such as <code>feature/calendar-filters</code> for a feature. Follow <a href="../developer.html#setup">local setup</a> to run the parts of the app you need.</p>
   <h3>3. Develop and verify</h3>
+  <p>Run <code>npm run dev:all</code> after <a href="../developer.html#setup">first-time setup</a>. The signed-in workspace needs NestJS for tasks, events, categories and planning targets. Reload with the same mock account to verify the server saved your changes. <a href="https://github.com/vicharanashala/ViDo/blob/main/server/README.md">Server setup</a></p>
   <p>Keep the change focused on the linked issue or discussion. Keep new behavior in its owning feature. Add colocated unit or integration coverage for each new component or logic helper, and preserve existing assertions. </p>
   <p><a href="../developer.html#testing">Run the required checks</a> and record their results in your PR.</p>
   <details class="dev-detail"><summary>Planning a substantial change with OpenSpec</summary><p>Prepare a change under <code>openspec/changes/</code> with a proposal, requirements, design, and task list. Review the scope and acceptance criteria before coding. Update the tasks as you implement and verify them, then archive the change after review. See the <a href="openspec.html">OpenSpec walkthrough</a>.</p></details>
   <h3>4. Submit the pull request</h3>
-  <p>These commands are for the contributor publishing to their own fork. An agent needs your explicit instruction to push. Review your diff, stage the intended files, and write a conventional commit message. For example, a fix on the branch above could use these commands.</p>
+  <p>These commands are for the contributor publishing to their own fork. Under AGENTS.md an agent may push once all required checks pass and it has verified the change is complete and ready. Review your diff, stage the intended files, and write a conventional commit message. For example, a fix on the branch above could use these commands.</p>
   <pre><code>git diff
 git add -p
 git diff --cached
@@ -50,7 +88,7 @@ git push -u origin HEAD</code></pre>
   <p>Respond to review comments and push revisions to the same branch. GitHub updates the existing PR with those commits. <a href="https://github.com/vicharanashala/ViDo/blob/main/CONTRIBUTING.md">Read the project contribution guidelines.</a></p>
   </details>
 <section class="section"><h2>Before you request review</h2>
-<p>Check the fork, base branch, and file list in GitHub’s comparison. An agent may inherit a checkout where <code>origin</code> points to the main project. Run <code>git remote -v</code> before pushing. Give the agent explicit permission before it publishes a branch or PR.</p><h3>Prompt for your agent</h3>
+<p>Check the fork, base branch, and file list in GitHub’s comparison. An agent may inherit a checkout where <code>origin</code> points to the main project. Run <code>git remote -v</code> before pushing. Confirm that the destination is your fork and the comparison targets the project’s main branch.</p><h3>Prompt for your agent</h3>
 <pre class="agent-brief"><code>Compare this branch with the current upstream main. Summarize each user-visible change, list the files that implement it, and give me the checks you ran with their results. Identify any untracked work that belongs in the PR. Draft the PR description for my review.</code></pre>
 </section></div></div></main>
 <footer><a href="../index.html">ViDo documentation</a><span>Thoughtful tools to get your work from “doing” to “done”.</span></footer><script src="../guide.js"></script></body></html>

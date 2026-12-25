@@ -646,3 +646,59 @@
 .analogy-box strong {
   color: var(--accent);
 }
+
+main.guide-page.developer-layout {
+  max-width: 92rem;
+  padding-inline: clamp(1rem, 2vw, 2rem);
+}
+.developer-layout .guide-layout { border-top: 0; }
+.developer-layout .guide-outline summary a {
+  padding: 0;
+  color: var(--ink);
+}
+.developer-layout .guide-outline a[aria-current] { color: var(--accent); font-weight: 700; }
+.developer-layout .guide-outline nav a { padding-block: .26rem; }
+.developer-layout .guide-body { overflow-wrap: anywhere; }
+.developer-layout .wiki-intro { padding-block: 2rem; }
+.developer-layout .wiki-intro h1 { margin-top: 0; }
+.developer-layout.chapter .guide-body { padding-top: 0; }
+.current-focus {
+  background: var(--clay);
+  display: flex;
+  align-items: center;
+  gap: .8rem;
+  width: fit-content;
+  margin-top: 1.2rem;
+  padding: .65rem 1rem;
+  border-radius: .55rem;
+  border: 1px solid var(--accent);
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 600;
+}
+.current-focus:is(:hover, :focus-visible) { background: var(--accent); color: var(--surface); }
+@media (min-width: 760px) {
+  .developer-layout .guide-layout {
+    --rail: clamp(12rem, 17vw, 14rem);
+    --gutter: clamp(1rem, 2.5vw, 2.5rem);
+    grid-template-columns: var(--rail) minmax(0, 1fr);
+    column-gap: var(--gutter);
+    /* Mirror the sidebar where space allows, preserving reading width on tablets. */
+    padding-right: clamp(0px, 100% - var(--rail) - var(--gutter) - 44rem, var(--rail) + var(--gutter));
+  }
+  .developer-layout .guide-outline {
+    margin-top: 2rem;
+    padding: 0 1rem .5rem .25rem;
+    padding-top: calc((clamp(3rem, 6vw, 4.5rem) * 1.06 - 1lh) / 2);
+    border-right: 1px solid var(--line);
+    line-height: 1.45;
+  }
+}
+@media (max-width: 990px) {
+  .developer-layout .principles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 759px) {
+  .developer-layout .guide-outline { max-height: 38vh; overflow: auto; }
+  .developer-layout .principles { grid-template-columns: 1fr; }
+  .developer-layout .guide-outline details + details { margin-top: .5rem; padding-top: .5rem; }
+}
