@@ -8,7 +8,7 @@ import {
   Plus,
   X,
 } from 'lucide-react';
-import { NotificationBell } from '../teams/NotificationBell';
+import { NotificationBell, type NotificationBellProps } from '../teams/NotificationBell';
 import { getTeamRepository } from '../teams/teamRepository';
 import { Team, TeamInvitation } from '../teams/types';
 import { formatTopBarDate } from '../../utils/dateUtils';
@@ -34,6 +34,14 @@ export interface WorkspaceTopBarProps {
   onNewTaskClick?: () => void;
   onCreateTeamClick?: () => void;
   onSignOut?: () => void;
+  activity?: NotificationBellProps['activity'];
+  reminders?: NotificationBellProps['reminders'];
+  onOpenReminder?: NotificationBellProps['onOpenReminder'];
+  onClearActivity?: NotificationBellProps['onClearActivity'];
+  onDeleteActivity?: NotificationBellProps['onDeleteActivity'];
+  onToggleActivityRead?: NotificationBellProps['onToggleActivityRead'];
+  onMarkAllServerRead?: NotificationBellProps['onMarkAllServerRead'];
+  notificationStorageKey?: NotificationBellProps['storageKey'];
   invitations?: TeamInvitation[];
   onRespondInvitation?: (invitationId: string, accept: boolean) => Promise<void>;
   currentDate?: string;
@@ -67,6 +75,7 @@ export const WorkspaceTopBar: React.FC<WorkspaceTopBarProps> = ({
   onPriorityFilterChange,
   onOpenMobileMenu,
   onNewTaskClick,
+  activity, reminders, onOpenReminder, onClearActivity, onDeleteActivity, onToggleActivityRead, onMarkAllServerRead, notificationStorageKey,
   invitations: propInvitations,
   onRespondInvitation: propOnRespond,
   currentDate,
@@ -181,6 +190,7 @@ export const WorkspaceTopBar: React.FC<WorkspaceTopBarProps> = ({
       archived: 'Archived',
       calendar: 'Calendar',
       analytics: 'Analytics',
+      converse: 'Converse',
     };
     return { section: 'Workspace', page: map[sub] || 'Dashboard' };
   };
@@ -325,6 +335,14 @@ export const WorkspaceTopBar: React.FC<WorkspaceTopBarProps> = ({
         </div>
 
         <NotificationBell
+          activity={activity}
+          reminders={reminders}
+          onOpenReminder={onOpenReminder}
+          onClearActivity={onClearActivity}
+          onDeleteActivity={onDeleteActivity}
+          onToggleActivityRead={onToggleActivityRead}
+          onMarkAllServerRead={onMarkAllServerRead}
+          storageKey={notificationStorageKey}
           invitations={invitations}
           onRespond={handleRespondInvite}
         />
