@@ -72,6 +72,7 @@ ViDo/
   - `taskFilters.ts`: Pure functions for filtering tasks into *Today*, *Upcoming*, *Needs Attention*, *Completed*, and *Archived*.
   - `calendar.ts`: ISO date helpers, week/month grids, sample calendar events, and event sorting.
   - `analytics.ts`: Weekly/monthly completion stats, target progress, and cumulative monthly roll-ups.
+  - `similarTasks.ts`: Finds active tasks whose titles look like accidental duplicates.
   - `taskCsv.ts`: Pure CSV export (`tasksToCsv`), validated import (`parseTasksCsv`), and merge-by-id (`mergeImportedTasks`) helpers used by the Tasks view's Import/Export CSV buttons.
   - `taskFilters.test.ts`, `calendar.test.ts`, `analytics.test.ts`, `taskCsv.test.ts`: Colocated pure-logic tests.
 - **Rules**:
@@ -95,6 +96,7 @@ Each subfolder under `src/features/` encapsulates a complete user-facing product
   - `useCalendar.ts` / `usePlanningTargets.ts` / `useCategories.ts`: Mode-aware hooks selecting the NestJS user API stores in `src/lib/` (live) or preview `localStorage`.
   - `TaskInspectorPane.tsx`: Live task inspector with inline editing, 10s-recoverable deletion confirmation, and newest-first Checkpoint Log (open fading top stem, closed bottom dot, composer above).
   - `TaskRow.tsx`: Horizontal, scannable task row with priority badge and checkpoint counts.
+  - `SimilarTasksCard.tsx`: Pop-up alert for two similar tasks; "Keep both" choices are stored by `src/lib/keptSimilarTasks.ts`.
   - `TaskCard.tsx`: Detailed card representation of a task.
   - `TaskDetailModal.tsx` & `TaskCreateModal.tsx`: Interactive focus-trapped modals with unified `DatePicker` and `TimePicker` controls.
   - `views/HomeView.tsx`: Momentum 2-column dashboard with greeting row, Matcha Daily Progress hero ring card, task cards with rounded-square checkboxes, dashed quick-add, right-rail weekly calendar/momentum/focus cards, and slide-over `TaskInspectorPane` drawer.

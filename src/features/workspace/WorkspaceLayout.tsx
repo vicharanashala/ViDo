@@ -70,6 +70,9 @@ import { CreateTeamModal } from '../teams/CreateTeamModal';
 import { getTeamRepository } from '../teams/teamRepository';
 import { Team } from '../teams/types';
 import { useCalendar } from './useCalendar';
+import { SimilarTasksCard } from './SimilarTasksCard';
+import { findSimilarTaskPair } from '../../data/similarTasks';
+import { loadKeptSimilarTasks, saveKeptSimilarTasks } from '../../lib/keptSimilarTasks';
 import { usePlanningTargets } from './usePlanningTargets';
 import { useCategories } from './useCategories';
 import {
@@ -653,6 +656,18 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
     [filteredViews]
   );
   const syncError = calendar.error ?? planningTargets.error;
+
+  const keptSimilarKey = 'vido.keptSimilarTasks.' + (isPreview ? 'preview' : authUser?.uid || 'anonymous');
+  const [keptSimilar, setKeptSimilar] = useState(() => loadKeptSimilarTasks(keptSimilarKey));
+  useEffect(() => {
+    setKeptSimilar(loadKeptSimilarTasks(keptSimilarKey));
+  }, [keptSimilarKey]);
+  const similarPair = useMemo(() => findSimilarTaskPair(tasks, keptSimilar), [tasks, keptSimilar]);
+  const handleKeepSimilar = (pairKey: string) => {
+    const next = new Set(keptSimilar).add(pairKey);
+    setKeptSimilar(next);
+    saveKeptSimilarTasks(keptSimilarKey, next);
+  };
 
   // Authentication guards: evaluated AFTER all hooks have executed unconditionally
   if (!isPreview && loading) {
@@ -1536,7 +1551,7 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
         const missedCheckIn = upcomingReminder
           ? null
           : findMissedTaskCheckIn(tasks, reminderTick, dismissedReminderKeys);
-        if (!activeGuard && !upcomingReminder && !missedCheckIn && pendingDeletions.length === 0 && !toastMessage) return null;
+        if (!activeGuard && !similarPair && !upcomingReminder && !missedCheckIn && pendingDeletions.length === 0 && !toastMessage) return null;
         return (
         <div className="fixed bottom-6 right-6 z-50 flex max-h-[75vh] w-[min(25rem,calc(100vw-2rem))] flex-col gap-3 overflow-y-auto pointer-events-none">
           {activeGuard && (
@@ -1555,6 +1570,9 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
               }}
               onDismiss={() => setCreationGuard(null)}
             />
+          )}
+          {similarPair && (
+            <SimilarTasksCard pair={similarPair} onOpenTask={handleTaskClick} onKeepBoth={handleKeepSimilar} />
           )}
           {upcomingReminder && (
             <CompanionReminderCard
