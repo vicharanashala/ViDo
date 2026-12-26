@@ -73,6 +73,7 @@ ViDo/
   - `calendar.ts`: ISO date helpers, week/month grids, sample calendar events, and event sorting.
   - `analytics.ts`: Weekly/monthly completion stats, target progress, and cumulative monthly roll-ups.
   - `taskCsv.ts`: Pure CSV export (`tasksToCsv`), validated import (`parseTasksCsv`), and merge-by-id (`mergeImportedTasks`) helpers used by the Tasks view's Import/Export CSV buttons.
+  - `tightDeadline.ts`: Finds tasks whose free time before the deadline barely covers their "Time needed" note.
   - `taskFilters.test.ts`, `calendar.test.ts`, `analytics.test.ts`, `taskCsv.test.ts`: Colocated pure-logic tests.
 - **Rules**:
   - Keep functions pure and side-effect free.
@@ -94,6 +95,7 @@ Each subfolder under `src/features/` encapsulates a complete user-facing product
   - `WorkspaceSidebar.tsx`: Collapsible `245px` white navigation sidebar with brand mark, view links (Archived link currently hidden), Teams links, note card, user-named Settings tab, and Sign Out.
   - `useCalendar.ts` / `usePlanningTargets.ts` / `useCategories.ts`: Mode-aware hooks selecting the NestJS user API stores in `src/lib/` (live) or preview `localStorage`.
   - `TaskInspectorPane.tsx`: Live task inspector with inline editing, 10s-recoverable deletion confirmation, and newest-first Checkpoint Log (open fading top stem, closed bottom dot, composer above).
+  - `TightDeadlineCard.tsx`: Pop-up alert shown when a task's remaining free time is running short.
   - `TaskRow.tsx`: Horizontal, scannable task row with priority badge and checkpoint counts.
   - `TaskCard.tsx`: Detailed card representation of a task.
   - `TaskDetailModal.tsx` & `TaskCreateModal.tsx`: Interactive focus-trapped modals with unified `DatePicker` and `TimePicker` controls.
