@@ -31,9 +31,9 @@ const EVENTS: CalendarEvent[] = [
     id: 'ev-1',
     title: 'Doctor visit',
     date: '2026-12-25',
+    source: 'calendar',
     startTime: '14:00',
     endTime: '15:00',
-    category: 'personal',
     createdAt: '2026-12-20T08:00:00Z',
   },
 ];

@@ -73,6 +73,20 @@ import { useCalendar } from './useCalendar';
 import { usePlanningTargets } from './usePlanningTargets';
 import { useCategories } from './useCategories';
 import {
+  buildTaskNotifications,
+  type TaskNotification,
+} from '../../data/taskNotifications';
+import {
+  isNotificationDismissed,
+  useNotificationDismissals,
+} from '../../lib/notificationPreferences';
+import { useUrgencyNotificationsPlugin } from '../../lib/pluginPreferences';
+import {
+  getTaskPostponement,
+  recordInsightFeedback,
+  recordTaskPostponement,
+} from '../../lib/intelligenceSignals';
+import {
   fetchUserTasks,
   createUserTask,
   updateUserTask,
@@ -506,6 +520,8 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
   const [restoringTaskIds, setRestoringTaskIds] = useState<Set<string>>(
     () => new Set()
   );
+  const { dismissals, dismiss: dismissNotification } = useNotificationDismissals();
+  const { enabled: urgencyNotificationsEnabled } = useUrgencyNotificationsPlugin();
   const toastTimeoutRef = useRef<number | null>(null);
   const pendingDeletionOverridesRef = useRef(
     new Map<string, PendingTaskDeletion | null>()
@@ -679,6 +695,32 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
   const handleTaskClick = (task: SampleTask) => {
     setSelectedTask(task);
     setIsDetailOpen(true);
+  };
+
+  const insights = useMemo(() => {
+    if (!urgencyNotificationsEnabled) return [];
+    return buildTaskNotifications(tasks, isPreview ? PREVIEW_NOW : new Date(), {
+      isDismissed: (notification) => isNotificationDismissed(notification, dismissals),
+      getPostponementCount: (taskId) => getTaskPostponement(taskId)?.count ?? 0,
+      limit: 12,
+    });
+  }, [tasks, isPreview, urgencyNotificationsEnabled, dismissals]);
+
+  const handleInsightAction = (
+    notification: TaskNotification,
+    action: 'accepted' | 'dismissed'
+  ) => {
+    recordInsightFeedback({
+      insightId: notification.id,
+      targetTaskId: notification.targetTaskId,
+      type: notification.type,
+      action,
+    });
+  };
+
+  const handleOpenNotificationTask = (taskId: string) => {
+    const task = tasks.find((candidate) => candidate.id === taskId);
+    if (task) handleTaskClick(task);
   };
 
   const commitCreateTask = (newTask: SampleTask) => {
@@ -964,6 +1006,9 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
     if (isPreview) {
       const current = tasks.find(t => t.id === taskId);
       if (!current) throw new Error('Task unavailable');
+      if (updates.dueDate && updates.dueDate > current.dueDate) {
+        recordTaskPostponement(taskId, current.dueDate, updates.dueDate);
+      }
       const edited = { ...current, ...updates };
       setTasks(previous => previous.map(t => t.id === taskId ? edited : t));
       setSelectedTask(previous => previous?.id === taskId ? edited : previous);
@@ -972,6 +1017,15 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
     }
     if (!authUser?.uid) {
       throw new Error('Sign in before editing a personal task.');
+    }
+
+    const existing = tasks.find((task) => task.id === taskId);
+    if (
+      existing &&
+      updates.dueDate &&
+      updates.dueDate > existing.dueDate
+    ) {
+      recordTaskPostponement(taskId, existing.dueDate, updates.dueDate);
     }
 
     const updatedTask = await updateUserTask(taskId, updates, authUser.uid);
@@ -1212,6 +1266,16 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
               completed: views.completed.length,
               archived: views.archived.length,
             }}
+            insights={insights}
+            onOpenTask={(taskId) => {
+              const insight = insights.find((item) => item.targetTaskId === taskId);
+              if (insight) handleInsightAction(insight, 'accepted');
+              handleOpenNotificationTask(taskId);
+            }}
+            onDismissNotification={(notification) => {
+              handleInsightAction(notification, 'dismissed');
+              dismissNotification(notification.targetTaskId, notification.type);
+            }}
             onRespondInvitation={async (invitationId, accept) => {
               const repo = getTeamRepository();
               await repo.respondToInvitation(invitationId, accept, user);
@@ -1234,6 +1298,9 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
                     categories={categoriesState.categories}
                     dashboard={dashboard}
                     now={isPreview ? PREVIEW_NOW : undefined}
+                    insights={insights.slice(0, 3)}
+                    onInsightAction={handleInsightAction}
+                    onOpenTask={handleOpenNotificationTask}
                     initialTab="dashboard"
                     searchQuery={searchQuery}
                     priorityFilter={priorityFilter}
@@ -1508,6 +1575,7 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
         categories={categoriesState.categories}
         onAddCategory={categoriesState.addCategory}
         existingTasks={tasks}
+        events={calendar.events}
       />
 
       <CreateTeamModal

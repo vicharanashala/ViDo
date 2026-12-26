@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback } from 'react';
 export const DAILY_GOAL_STORAGE_KEY = 'vido_plugin_daily_goal';
 export const DAILY_GOAL_TARGET_KEY = 'vido_plugin_daily_goal_target';
 export const DEFAULT_DAILY_GOAL_TARGET = 5;
+export const URGENCY_NOTIFICATIONS_STORAGE_KEY = 'vido_plugin_urgency_notifications';
 const PLUGIN_CHANGE_EVENT = 'vido:plugins-changed';
 
 function clampTarget(value: number): number {
@@ -80,4 +81,44 @@ export function useDailyGoalPlugin() {
   }, []);
 
   return { enabled, target, setEnabled, setTarget };
+}
+
+export function getUrgencyNotificationsEnabled(): boolean {
+  try {
+    return localStorage.getItem(URGENCY_NOTIFICATIONS_STORAGE_KEY) !== 'false';
+  } catch {
+    return true;
+  }
+}
+
+export function setUrgencyNotificationsEnabled(enabled: boolean): void {
+  try {
+    localStorage.setItem(URGENCY_NOTIFICATIONS_STORAGE_KEY, enabled ? 'true' : 'false');
+  } catch {
+    // Ignore storage errors
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(PLUGIN_CHANGE_EVENT));
+  }
+}
+
+export function useUrgencyNotificationsPlugin() {
+  const [enabled, setEnabledState] = useState<boolean>(getUrgencyNotificationsEnabled);
+
+  useEffect(() => {
+    const sync = () => setEnabledState(getUrgencyNotificationsEnabled());
+    window.addEventListener(PLUGIN_CHANGE_EVENT, sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener(PLUGIN_CHANGE_EVENT, sync);
+      window.removeEventListener('storage', sync);
+    };
+  }, []);
+
+  const setEnabled = useCallback((next: boolean) => {
+    setUrgencyNotificationsEnabled(next);
+    setEnabledState(next);
+  }, []);
+
+  return { enabled, setEnabled };
 }

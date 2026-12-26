@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Button, Input, DatePicker, TimePicker, Select, useFocusTrap } from '../../components/ui';
 import { SampleTask } from '../../data/sampleTasks';
+import type { CalendarEvent } from '../../data/calendar';
+import { getDeadlineAlignmentHint } from '../../data/taskNotifications';
 import { DEFAULT_CATEGORIES, type UserCategory } from '../../data/categories';
 import { X, Tag, CheckCircle2, AlertCircle, Plus, Sparkles } from 'lucide-react';
 import {
@@ -23,6 +25,8 @@ export interface TaskCreateModalProps {
   initialDueDate?: string;
   initialDueTime?: string;
   existingTasks?: SampleTask[];
+  /** Calendar events used for day-one deadline alignment hints. */
+  events?: CalendarEvent[];
 }
 
 function addDaysToIso(baseDateStr: string, offsetDays: number): string {
@@ -46,6 +50,7 @@ export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({
   initialDueDate,
   initialDueTime,
   existingTasks = [],
+  events = [],
 }) => {
   const now = nowProp ?? new Date();
   const todayStr = getTodayDateString(now);
@@ -88,6 +93,18 @@ export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({
 
   const isFormValid = Boolean(title.trim()) && validation.isValid;
   const isSelectedDateToday = dueDate === todayStr;
+  const alignmentHint = useMemo(
+    () =>
+      getDeadlineAlignmentHint({
+        dueDate,
+        dueTime: dueTime || undefined,
+        startDate: startDate || undefined,
+        priority: priority || undefined,
+        tasks: existingTasks,
+        events,
+      }),
+    [dueDate, dueTime, startDate, priority, existingTasks, events]
+  );
 
   useEffect(() => {
     if (isOpen) {
@@ -304,6 +321,21 @@ export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({
             today={todayStr}
             error={validation.startError}
           />
+
+          {alignmentHint && (
+            <div
+              role="status"
+              data-testid="deadline-alignment-hint"
+              className={`p-3 rounded-xl border text-xs flex items-start gap-2 ${
+                alignmentHint.tone === 'caution'
+                  ? 'bg-[var(--amber-soft)] border-[var(--amber)]/30 text-[var(--amber)]'
+                  : 'bg-[var(--accent-soft)] border-[var(--accent)]/25 text-[var(--accent-ink)]'
+              }`}
+            >
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <p className="leading-relaxed font-medium">{alignmentHint.message}</p>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
             <div>

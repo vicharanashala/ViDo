@@ -1,7 +1,29 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { Bell, Check, CheckCheck, Clock, Trash2, Users, X } from 'lucide-react';
+import { AlertTriangle, Bell, BellRing, Check, CheckCheck, Clock, Trash2, Users, X } from 'lucide-react';
 import { TeamInvitation } from './types';
 import type { SampleTask } from '../../data/sampleTasks';
+import type { TaskNotification, NotificationUrgency } from '../../data/taskNotifications';
+
+const URGENCY_STYLES: Record<
+  NotificationUrgency,
+  { label: string; className: string; Icon: React.ComponentType<{ className?: string }> }
+> = {
+  critical: {
+    label: 'Critical',
+    className: 'bg-[var(--red-soft)] text-[var(--red)] border-[var(--red)]/20',
+    Icon: AlertTriangle,
+  },
+  urgent: {
+    label: 'Urgent',
+    className: 'bg-[var(--amber-soft)] text-[var(--amber)] border-[var(--amber)]/20',
+    Icon: BellRing,
+  },
+  attention: {
+    label: 'Attention',
+    className: 'bg-[var(--accent-soft)] text-[var(--accent-ink)] border-[var(--accent)]/20',
+    Icon: Clock,
+  },
+};
 
 export interface NotificationActivityEntry {
   id?: string;
@@ -75,6 +97,9 @@ export interface NotificationBellProps {
   onToggleActivityRead?: (id: string, isRead: boolean) => void;
   onMarkAllServerRead?: () => void;
   storageKey?: string;
+  insights?: TaskNotification[];
+  onOpenTask?: (taskId: string) => void;
+  onDismissNotification?: (notification: TaskNotification) => void;
   invitations: TeamInvitation[];
   onRespond: (invitationId: string, accept: boolean) => Promise<void>;
   isLoading?: boolean;
@@ -89,6 +114,9 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
   onToggleActivityRead,
   onMarkAllServerRead,
   storageKey,
+  insights = [],
+  onOpenTask,
+  onDismissNotification,
   invitations,
   onRespond,
   isLoading = false,
@@ -139,10 +167,19 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
     [invitations, readInvitationSet],
   );
 
-  const total = unreadInvitationCount + visibleReminders.length + unreadActivityCount;
+  const insightCount = insights.length;
+  const total = unreadInvitationCount + visibleReminders.length + unreadActivityCount + insightCount;
   const pendingCount = invitations.length;
-  const hasAnyItem = visibleActivity.length > 0 || visibleReminders.length > 0 || invitations.length > 0;
+  const hasAnyItem =
+    visibleActivity.length > 0 ||
+    visibleReminders.length > 0 ||
+    invitations.length > 0 ||
+    insightCount > 0;
   const canMarkAllRead = total > 0;
+  const ariaLabel =
+    insightCount === 0
+      ? `Notifications: ${pendingCount} pending invitations${visibleActivity.length ? ', ' + visibleActivity.length + ' task updates' : ''}${visibleReminders.length ? ', ' + visibleReminders.length + ' task reminders' : ''}`
+      : `Notifications: ${total} alerts (${insightCount} task alerts, ${unreadInvitationCount} pending invitations${visibleActivity.length ? ', ' + visibleActivity.length + ' task updates' : ''}${visibleReminders.length ? ', ' + visibleReminders.length + ' task reminders' : ''})`;
 
   const displayedActivity = useMemo(
     () => (activeTab === 'unread' ? visibleActivity.filter((entry) => !entry.isRead) : visibleActivity),
@@ -233,6 +270,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
     const localActivityKeys = visibleActivity.filter((entry) => !entry.id || !onMarkAllServerRead).map(getActivityKey);
     const reminderKeys = visibleReminders.map(({ task, label }) => getReminderKey(task, label));
     const invitationIds = invitations.map((inv) => inv.id);
+    insights.forEach((insight) => onDismissNotification?.(insight));
 
     updateReadState((current) => ({
       dismissedActivity: Array.from(new Set([...current.dismissedActivity, ...localActivityKeys])),
@@ -250,6 +288,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
   const handleClearAll = () => {
     const activityKeys = visibleActivity.filter((entry) => !entry.id || !onClearActivity).map(getActivityKey);
     const reminderKeys = visibleReminders.map(({ task, label }) => getReminderKey(task, label));
+    insights.forEach((insight) => onDismissNotification?.(insight));
     updateReadState((current) => ({
       ...current,
       dismissedActivity: Array.from(new Set([...current.dismissedActivity, ...activityKeys])),
@@ -258,7 +297,11 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
     onClearActivity?.();
   };
 
-  const isAllEmpty = displayedActivity.length === 0 && visibleReminders.length === 0 && displayedInvitations.length === 0;
+  const isAllEmpty =
+    displayedActivity.length === 0 &&
+    visibleReminders.length === 0 &&
+    displayedInvitations.length === 0 &&
+    insightCount === 0;
 
   return (
     <div className="relative" ref={menuRef}>
@@ -266,7 +309,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
         type="button"
         onClick={() => setIsOpen(!isOpen)}
         className="relative p-2 rounded-lg border border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--canvas)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] transition-colors cursor-pointer"
-        aria-label={`Notifications: ${pendingCount} pending invitations${visibleActivity.length ? ', ' + visibleActivity.length + ' task updates' : ''}${visibleReminders.length ? ', ' + visibleReminders.length + ' task reminders' : ''}`}
+        aria-label={ariaLabel}
         aria-expanded={isOpen}
       >
         <Bell className="w-4 h-4" />
@@ -306,7 +349,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
                   <span>Mark all read</span>
                 </button>
               )}
-              {(visibleActivity.length > 0 || visibleReminders.length > 0) && (
+              {(visibleActivity.length > 0 || visibleReminders.length > 0 || insightCount > 0) && (
                 <button
                   type="button"
                   onClick={handleClearAll}
@@ -348,6 +391,59 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
           )}
 
           <div className="max-h-[26rem] overflow-y-auto divide-y divide-[var(--line)]">
+            {/* Timeline & Priority insights */}
+            {insightCount > 0 && (
+              <section aria-label="Timeline & Priority" className="bg-[var(--canvas)]/30">
+                <div className="px-4 pt-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
+                  Timeline &amp; Priority
+                </div>
+                {insights.map((insight) => {
+                  const { label, className, Icon } = URGENCY_STYLES[insight.urgency];
+                  return (
+                    <div key={insight.id} className="px-4 py-3 hover:bg-[var(--canvas)]/40 transition-colors">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold uppercase tracking-wide shrink-0 ${className}`}
+                          >
+                            <Icon className="w-3 h-3" />
+                            {label}
+                          </span>
+                          <h4 className="font-semibold text-[var(--ink)] text-sm truncate" title={insight.title}>
+                            {insight.title}
+                          </h4>
+                        </div>
+                      </div>
+                      <p className="text-xs text-[var(--muted)] mt-1 leading-relaxed">{insight.reason}</p>
+                      <div className="mt-2 flex items-center justify-end gap-2">
+                        {onDismissNotification && (
+                          <button
+                            type="button"
+                            onClick={() => onDismissNotification(insight)}
+                            className="px-2.5 py-1 rounded-md border border-[var(--line)] text-xs font-medium text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--canvas)] transition-colors cursor-pointer"
+                          >
+                            Dismiss
+                          </button>
+                        )}
+                        {onOpenTask && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsOpen(false);
+                              onOpenTask(insight.targetTaskId);
+                            }}
+                            className="px-2.5 py-1 rounded-md bg-[var(--accent)] text-white text-xs font-medium hover:opacity-95 transition-opacity cursor-pointer"
+                          >
+                            Open task
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </section>
+            )}
+
             {/* Task Activity */}
             {displayedActivity.length > 0 && (
               <section aria-label="Task activity">
@@ -488,7 +584,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
                     {isAllEmpty
                       ? activeTab === 'unread'
                         ? 'No unread notifications right now.'
-                        : 'Updates, reminders, and team invites will appear here.'
+                        : 'Nothing needs attention'
                       : 'When someone adds you to a team, invitations will appear here.'}
                   </p>
                 </div>
