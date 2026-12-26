@@ -11,6 +11,9 @@ import {
   validateChronologicalDeadline,
 } from '../../utils/dateUtils';
 import { detectConflicts, findDuplicateTasks, getDeadlineWarnings, isVagueTitle, suggestCheckpoints, suggestPriority } from '../../data/taskIntelligence';
+import { formatMinutes, formatTimeNeededNote } from '../../data/tightDeadline';
+
+const TIME_NEEDED_OPTIONS = [15, 30, 45, 60, 90, 120, 180, 240, 360, 480];
 
 export interface TaskCreateModalProps {
   isOpen: boolean;
@@ -58,6 +61,7 @@ export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({
   const [dueDate, setDueDate] = useState(() => initialDueDate || todayStr);
   const [dueTime, setDueTime] = useState(() => initialDueTime ?? getDefaultDueTime());
   const [priority, setPriority] = useState<'high' | 'medium' | 'low' | ''>('medium');
+  const [timeNeeded, setTimeNeeded] = useState('');
   const [category, setCategory] = useState<string>('personal');
   const [isAddingCategory, setIsAddingCategory] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
@@ -110,7 +114,8 @@ export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({
     const newTask: SampleTask = {
       id: `task-${Date.now()}`,
       title: title.trim(),
-      description: description.trim() || undefined,
+      description:
+        [description.trim(), timeNeeded && formatTimeNeededNote(Number(timeNeeded))].filter(Boolean).join(' · ') || undefined,
       startDate: startDate || undefined,
       dueDate: validation.effectiveDueDate,
       dueTime: validation.effectiveDueTime,
@@ -136,6 +141,7 @@ export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({
     setDueDate(todayStr);
     setDueTime(getDefaultDueTime());
     setPriority('medium');
+    setTimeNeeded('');
     setCategory('personal');
 
     onClose();
@@ -303,6 +309,18 @@ export const TaskCreateModal: React.FC<TaskCreateModalProps> = ({
             onChange={setStartDate}
             today={todayStr}
             error={validation.startError}
+          />
+
+          <Select
+            id="create-task-time-needed"
+            label="Time Needed (Optional)"
+            value={timeNeeded}
+            onChange={setTimeNeeded}
+            options={[
+              { value: '', label: 'Not set' },
+              ...TIME_NEEDED_OPTIONS.map((minutes) => ({ value: String(minutes), label: formatMinutes(minutes) })),
+            ]}
+            helperText="Alerts you when free time before the deadline runs short"
           />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
