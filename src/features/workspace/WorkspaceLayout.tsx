@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useMemo } from 'react';
+import React, { useCallback, useEffect, useRef, useState, useMemo } from 'react';
 import {
   Routes,
   Route,
@@ -28,10 +28,38 @@ import { todayISO } from '../../data/calendar';
 
 import { WorkspaceSidebar } from './WorkspaceSidebar';
 import { WorkspaceTopBar, type GlobalPriorityFilter } from './WorkspaceTopBar';
+import {
+  clearAllUserNotifications,
+  createUserNotification,
+  deleteUserNotification,
+  fetchUserNotifications,
+  markAllUserNotificationsRead,
+  setUserNotificationRead,
+  subscribeNotificationUpdates,
+  type ServerNotification,
+} from '../../lib/notificationStore';
 import { HomeView } from './views/HomeView';
 import { ListView } from './views/ListView';
 import { CalendarView } from './views/CalendarView';
 import { AnalyticsView } from './views/AnalyticsView';
+import { ConverseView } from './views/ConverseView';
+import {
+  CompanionGuardCard,
+  CompanionMissedCard,
+  CompanionReminderCard,
+  findMissedTaskCheckIn,
+  findUpcomingReminder,
+} from './CompanionReminderCard';
+import {
+  checkTaskCreationConflict,
+  findNextOpenSlotOnDate,
+  type TaskCreationConflict,
+} from '../../data/taskIntelligence';
+import {
+  loadPreferredAgentId,
+  savePreferredAgentId,
+  type AgentId,
+} from './views/converseSpeech';
 import { SettingsModal } from './SettingsModal';
 import { NotFoundView } from './views/NotFoundView';
 import { TaskDetailModal } from './TaskDetailModal';
@@ -209,6 +237,7 @@ export const isKnownWorkspacePath = (pathname: string, basePath: string): boolea
     'calendar',
     'analytics',
     'settings',
+    'converse',
   ]);
 
   if (exactKnownSubPaths.has(subPath)) return true;
@@ -276,17 +305,184 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
   const categoriesState = useCategories(authUser?.uid, isLive ? 'live' : 'demo');
 
   // Task state: for preview, use SAMPLE_TASKS. For authenticated users, fetch from NestJS backend API.
+  const activityKey = 'vido.taskActivity.' + (isPreview ? 'preview' : authUser?.uid || 'anonymous');
+  const notificationStorageKey = 'vido.notificationsRead.' + (isPreview ? 'preview' : authUser?.uid || 'anonymous');
+  const companionStorageKey = 'vido.converseCompanion.' + (isPreview ? 'preview' : authUser?.uid || 'anonymous');
+  const [companionAgentId, setCompanionAgentId] = useState<AgentId>(() =>
+    loadPreferredAgentId(companionStorageKey),
+  );
+  const [dismissedReminderKeys, setDismissedReminderKeys] = useState<Set<string>>(() => new Set());
+  const [reminderTick, setReminderTick] = useState(() => new Date());
+  const [creationGuard, setCreationGuard] = useState<{
+    conflict: TaskCreationConflict;
+    candidate: SampleTask;
+    suggestedTime: string | null;
+  } | null>(null);
+
+  useEffect(() => {
+    setCompanionAgentId(loadPreferredAgentId(companionStorageKey));
+  }, [companionStorageKey]);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setReminderTick(new Date()), 15_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const handleSelectCompanion = useCallback(
+    (nextAgentId: AgentId) => {
+      setCompanionAgentId(nextAgentId);
+      savePreferredAgentId(companionStorageKey, nextAgentId);
+    },
+    [companionStorageKey],
+  );
+  type Activity = { id?: string; title: string; action: string; at: string; isRead?: boolean };
+  const [feeds, setFeeds] = useState<Record<string, Activity[]>>({});
+  const [serverNotifications, setServerNotifications] = useState<ServerNotification[]>([]);
+  const readActivity = (key: string): Activity[] => {
+    try {
+      const rows: unknown = JSON.parse(localStorage.getItem(key) || '[]');
+      return Array.isArray(rows) ? rows.filter(row => row && typeof row.title === 'string' && typeof row.action === 'string' && typeof row.at === 'string') : [];
+    } catch { return []; }
+  };
+  const activityCache = useRef<Record<string, Activity[]>>({});
+
+  const refreshServerNotifications = useCallback(() => {
+    if (isPreview || !authUser?.uid) return;
+    void fetchUserNotifications(authUser.uid)
+      .then((res) => setServerNotifications(res.items))
+      .catch(() => undefined);
+  }, [isPreview, authUser?.uid]);
+
+  useEffect(() => {
+    if (isPreview || !authUser?.uid) {
+      setServerNotifications([]);
+      return;
+    }
+    refreshServerNotifications();
+    const unsubscribe = subscribeNotificationUpdates(authUser.uid, refreshServerNotifications);
+    const onFocus = () => refreshServerNotifications();
+    window.addEventListener('focus', onFocus);
+    return () => {
+      unsubscribe();
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [isPreview, authUser?.uid, refreshServerNotifications]);
+
+  const recordActivity = (task: SampleTask, action: string) => {
+    if (!isPreview && authUser?.uid) {
+      const tempId = `temp-${Date.now()}`;
+      const optimistic: ServerNotification = {
+        id: tempId,
+        type: 'activity',
+        title: action,
+        message: task.title,
+        taskId: task.id,
+        isRead: false,
+        createdAt: new Date().toISOString(),
+      };
+      setServerNotifications((prev) => [optimistic, ...prev]);
+      void createUserNotification(authUser.uid, {
+        type: 'activity',
+        title: action,
+        message: task.title,
+        taskId: task.id,
+      })
+        .then((saved) => {
+          setServerNotifications((prev) => prev.map((item) => (item.id === tempId ? saved : item)));
+        })
+        .catch(() => {
+          setServerNotifications((prev) => prev.filter((item) => item.id !== tempId));
+        });
+      return;
+    }
+    const entries = [{ title: task.title, action, at: new Date().toISOString() }, ...(activityCache.current[activityKey] ?? readActivity(activityKey))];
+    activityCache.current[activityKey] = entries;
+    try { localStorage.setItem(activityKey, JSON.stringify(entries)); } catch { /* Keep session history when storage is full. */ }
+    setFeeds(previous => ({ ...previous, [activityKey]: entries }));
+  };
+
+  const clearActivity = () => {
+    if (!isPreview && authUser?.uid) {
+      const snapshot = serverNotifications;
+      setServerNotifications([]);
+      void clearAllUserNotifications(authUser.uid).catch(() => setServerNotifications(snapshot));
+      return;
+    }
+    activityCache.current[activityKey] = [];
+    try { localStorage.removeItem(activityKey); } catch { /* Ignore storage errors. */ }
+    setFeeds(previous => ({ ...previous, [activityKey]: [] }));
+  };
+
+  const handleDeleteNotification = (id: string) => {
+    if (isPreview || !authUser?.uid) return;
+    const snapshot = serverNotifications;
+    setServerNotifications((prev) => prev.filter((item) => item.id !== id));
+    void deleteUserNotification(authUser.uid, id).catch(() => setServerNotifications(snapshot));
+  };
+
+  const handleToggleNotificationRead = (id: string, isRead: boolean) => {
+    if (isPreview || !authUser?.uid) return;
+    const snapshot = serverNotifications;
+    setServerNotifications((prev) => prev.map((item) => (item.id === id ? { ...item, isRead } : item)));
+    void setUserNotificationRead(authUser.uid, id, isRead).catch(() => setServerNotifications(snapshot));
+  };
+
+  const handleMarkAllNotificationsRead = () => {
+    if (isPreview || !authUser?.uid) return;
+    const snapshot = serverNotifications;
+    setServerNotifications((prev) => prev.map((item) => ({ ...item, isRead: true })));
+    void markAllUserNotificationsRead(authUser.uid).catch(() => setServerNotifications(snapshot));
+  };
+
+  const mappedActivity: Activity[] = isPreview
+    ? feeds[activityKey] ?? readActivity(activityKey)
+    : serverNotifications.map((item) => ({
+        id: item.id,
+        title: item.message,
+        action: item.title,
+        at: item.createdAt,
+        isRead: item.isRead,
+      }));
+  const previewTasksKey = 'vido.previewTasks';
+  const loadPreviewTasks = (): SampleTask[] => {
+    try {
+      const raw = JSON.parse(localStorage.getItem(previewTasksKey) || 'null');
+      if (Array.isArray(raw)) {
+        const valid = raw.filter(
+          (row): row is SampleTask =>
+            Boolean(row) &&
+            typeof row === 'object' &&
+            typeof row.id === 'string' &&
+            typeof row.title === 'string' &&
+            typeof row.dueDate === 'string',
+        );
+        if (valid.length > 0) return valid;
+      }
+    } catch {
+      // Fall back to sample fixtures if storage is unavailable or corrupted.
+    }
+    return SAMPLE_TASKS;
+  };
   const [tasks, setTasks] = useState<SampleTask[]>(() => {
     if (isPreview) {
-      return SAMPLE_TASKS;
+      return loadPreviewTasks();
     }
     return [];
   });
 
+  useEffect(() => {
+    if (!isPreview) return;
+    try {
+      localStorage.setItem(previewTasksKey, JSON.stringify(tasks));
+    } catch {
+      // Keep session tasks in memory when storage is unavailable.
+    }
+  }, [isPreview, tasks]);
+
   // Re-sync tasks from NestJS backend when active user changes
   useEffect(() => {
     if (isPreview) {
-      setTasks(SAMPLE_TASKS);
+      setTasks(loadPreviewTasks());
       return;
     }
     if (!authUser?.uid) {
@@ -527,12 +723,31 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
     if (task) handleTaskClick(task);
   };
 
-  const handleCreateTask = (newTask: SampleTask) => {
+  const commitCreateTask = (newTask: SampleTask) => {
     setTasks((prev) => [newTask, ...prev]);
     if (!isPreview && authUser?.uid) {
-      void createUserTask(newTask, authUser.uid).catch(() => undefined);
+      void createUserTask(newTask, authUser.uid)
+        .then((saved) => recordActivity(saved, 'Created'))
+        .catch(() => showToast('Task could not be saved.', 'error'));
     }
+    if (isPreview) recordActivity(newTask, 'Created');
     showToast(`Task "${newTask.title}" added to your workspace.`);
+  };
+
+  const handleCreateTask = (newTask: SampleTask) => {
+    const conflict = checkTaskCreationConflict(newTask, tasks);
+    if (conflict) {
+      const isOnConverse = location.pathname.endsWith('/converse');
+      if (!isOnConverse) {
+        const suggestedTime =
+          conflict.kind === 'time_conflict' && newTask.dueTime
+            ? findNextOpenSlotOnDate(newTask.dueDate, newTask.dueTime, tasks)
+            : null;
+        setCreationGuard({ conflict, candidate: newTask, suggestedTime });
+      }
+      return;
+    }
+    commitCreateTask(newTask);
   };
 
   const handleExportCsv = () => {
@@ -646,6 +861,7 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
       }
     }
 
+    for (const item of savedTasks) recordActivity(item, tasks.some(t => t.id === item.id) ? 'Updated by import' : 'Imported');
     const result = mergeImportedTasks(tasks, savedTasks);
     setTasks((current) => mergeImportedTasks(current, savedTasks).tasks);
 
@@ -694,6 +910,7 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
 
     const updatedTask = { ...taskToToggle, ...updates };
     const applyUpdatedTask = (task: SampleTask) => {
+      recordActivity(task, task.state === 'completed' ? 'Completed' : 'Reopened');
       setTasks((current) =>
         current.map((item) => (item.id === task.id ? task : item))
       );
@@ -786,7 +1003,19 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
     taskId: string,
     updates: Partial<SampleTask>
   ): Promise<SampleTask> => {
-    if (isPreview || !authUser?.uid) {
+    if (isPreview) {
+      const current = tasks.find(t => t.id === taskId);
+      if (!current) throw new Error('Task unavailable');
+      if (updates.dueDate && updates.dueDate > current.dueDate) {
+        recordTaskPostponement(taskId, current.dueDate, updates.dueDate);
+      }
+      const edited = { ...current, ...updates };
+      setTasks(previous => previous.map(t => t.id === taskId ? edited : t));
+      setSelectedTask(previous => previous?.id === taskId ? edited : previous);
+      recordActivity(edited, 'Edited');
+      return edited;
+    }
+    if (!authUser?.uid) {
       throw new Error('Sign in before editing a personal task.');
     }
 
@@ -800,6 +1029,7 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
     }
 
     const updatedTask = await updateUserTask(taskId, updates, authUser.uid);
+    recordActivity(updatedTask, 'Edited');
     setTasks((current) =>
       current.map((task) => (task.id === taskId ? updatedTask : task))
     );
@@ -829,7 +1059,8 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
         current.map((item) => (item.id === task.id ? updatedTask : item))
       );
       setSelectedTask((current) => (current?.id === task.id ? updatedTask : current));
-      showToast('Checkpoint note added.');
+      recordActivity(task, 'Checkpoint added');
+    showToast('Checkpoint note added.');
       return updatedTask;
     }
 
@@ -846,6 +1077,7 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
       current.map((item) => (item.id === task.id ? saved : item))
     );
     setSelectedTask((current) => (current?.id === task.id ? saved : current));
+    recordActivity(task, 'Checkpoint added');
     showToast('Checkpoint note added.');
     return saved;
   };
@@ -856,6 +1088,7 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
     }
 
     const deletion = await deleteUserTask(task.id, authUser.uid);
+    recordActivity(task, 'Deleted');
     const pendingDeletion = {
       task,
       deletedAt: deletion.deletedAt,
@@ -885,6 +1118,7 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
         deletion.deletionToken,
         authUser.uid
       );
+      recordActivity(restoredTask, 'Restored');
       pendingDeletionOverridesRef.current.set(deletion.task.id, null);
       setTasks((current) =>
         [
@@ -1001,6 +1235,14 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
 
         <div className="flex flex-col flex-1 min-w-0 min-h-0">
           <WorkspaceTopBar
+            activity={mappedActivity}
+            reminders={[...views.needsAttention.map(task => ({ task, label: "Needs attention" })), ...views.today.map(task => ({ task, label: "Due today" }))]}
+            onOpenReminder={handleTaskClick}
+            onClearActivity={clearActivity}
+            onDeleteActivity={isPreview ? undefined : handleDeleteNotification}
+            onToggleActivityRead={isPreview ? undefined : handleToggleNotificationRead}
+            onMarkAllServerRead={isPreview ? undefined : handleMarkAllNotificationsRead}
+            notificationStorageKey={notificationStorageKey}
             isPreview={isPreview}
             basePath={basePath}
             isSettings={showSettingsModal}
@@ -1271,6 +1513,27 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
                   />
                 }
               />
+              <Route
+                path="converse"
+                element={
+                  <ConverseView
+                    onEditTask={handleTaskClick}
+                    onToggleTask={handleToggleTask}
+                    dashboardTasks={filteredTasks}
+                    calendarEvents={calendar.events}
+                    tasks={tasks}
+                    onCreateTask={async (task) => {
+                      if (!isPreview && !authUser?.uid) throw new Error('Sign-in required');
+                      const saved = isPreview ? task : await createUserTask(task, authUser!.uid);
+                      recordActivity(saved, 'Created in Converse');
+                      setTasks((previous) => [saved, ...previous]);
+                    }}
+                    isPreview={isPreview}
+                    selectedAgentId={companionAgentId}
+                    onSelectAgent={handleSelectCompanion}
+                  />
+                }
+              />
               <Route path="*" element={<Navigate to={basePath} replace />} />
             </Routes>
           </main>
@@ -1298,7 +1561,7 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
         }}
         onToggleTask={handleToggleTask}
         onAddCheckpoint={handleAddCheckpoint}
-        onUpdateTask={isLive ? handleUpdateTask : undefined}
+        onUpdateTask={handleUpdateTask}
         onDeleteTask={isLive ? handleDeleteTask : undefined}
         categories={categoriesState.categories}
         isPreview={isPreview}
@@ -1311,7 +1574,7 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
         now={isPreview ? PREVIEW_NOW : undefined}
         categories={categoriesState.categories}
         onAddCategory={categoriesState.addCategory}
-        tasks={tasks}
+        existingTasks={tasks}
         events={calendar.events}
       />
 
@@ -1334,14 +1597,85 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
         }}
       />
 
-      {(pendingDeletions.length > 0 || toastMessage) && (
-        <div className="fixed bottom-6 right-6 z-50 flex max-h-[70vh] w-[min(24rem,calc(100vw-3rem))] flex-col gap-2 overflow-y-auto">
+      {(() => {
+        const isOnConverse = location.pathname.endsWith('/converse');
+        const activeGuard = isOnConverse ? null : creationGuard;
+        const upcomingReminder = findUpcomingReminder(tasks, reminderTick, dismissedReminderKeys);
+        const missedCheckIn = upcomingReminder
+          ? null
+          : findMissedTaskCheckIn(tasks, reminderTick, dismissedReminderKeys);
+        if (!activeGuard && !upcomingReminder && !missedCheckIn && pendingDeletions.length === 0 && !toastMessage) return null;
+        return (
+        <div className="fixed bottom-6 right-6 z-50 flex max-h-[75vh] w-[min(25rem,calc(100vw-2rem))] flex-col gap-3 overflow-y-auto pointer-events-none">
+          {activeGuard && (
+            <CompanionGuardCard
+              conflict={activeGuard.conflict}
+              candidate={activeGuard.candidate}
+              suggestedTime={activeGuard.suggestedTime}
+              agentId={companionAgentId}
+              onUseSuggestedTime={(candidate, nextTime) => {
+                setCreationGuard(null);
+                commitCreateTask({ ...candidate, dueTime: nextTime });
+              }}
+              onOpenExisting={(existingTask) => {
+                setCreationGuard(null);
+                handleTaskClick(existingTask);
+              }}
+              onDismiss={() => setCreationGuard(null)}
+            />
+          )}
+          {upcomingReminder && (
+            <CompanionReminderCard
+              reminder={upcomingReminder}
+              agentId={companionAgentId}
+              onOpenTask={(task) => handleTaskClick(task)}
+              onMarkDone={(task) => handleToggleTask(task)}
+              onDismiss={(slotKey) => {
+                setDismissedReminderKeys((prev) => {
+                  const next = new Set(prev);
+                  next.add(slotKey);
+                  return next;
+                });
+              }}
+            />
+          )}
+          {missedCheckIn && (
+            <CompanionMissedCard
+              key={missedCheckIn.slotKey}
+              checkIn={missedCheckIn}
+              agentId={companionAgentId}
+              tasks={tasks}
+              calendarEvents={calendar.events}
+              now={reminderTick}
+              onReschedule={(task, dueDate, dueTime) => {
+                void handleUpdateTask(task.id, { dueDate, dueTime }).then(() => {
+                  setDismissedReminderKeys((prev) => {
+                    const next = new Set(prev);
+                    next.add(missedCheckIn.slotKey);
+                    return next;
+                  });
+                  showToast(`Moved "${task.title}" to ${dueDate} at ${dueTime}.`);
+                }).catch(() => {
+                  showToast('Could not reschedule task right now.', 'error');
+                });
+              }}
+              onOpenTask={(task) => handleTaskClick(task)}
+              onMarkDone={(task) => handleToggleTask(task)}
+              onDismiss={(slotKey) => {
+                setDismissedReminderKeys((prev) => {
+                  const next = new Set(prev);
+                  next.add(slotKey);
+                  return next;
+                });
+              }}
+            />
+          )}
           {pendingDeletions.map((deletion) => (
             <div
               key={deletion.task.id}
               role="status"
               aria-live="polite"
-              className="flex items-center justify-between gap-3 rounded-xl border border-white/20 bg-[var(--dark)] px-4 py-3 text-white shadow-2xl animate-in fade-in slide-in-from-bottom-2 duration-200"
+              className="pointer-events-auto flex items-center justify-between gap-3 rounded-xl border border-white/20 bg-[var(--dark)] px-4 py-3 text-white shadow-2xl animate-in fade-in slide-in-from-bottom-2 duration-200"
             >
               <p className="min-w-0 text-xs font-medium text-gray-100">
                 “{deletion.task.title}” deleted
@@ -1361,7 +1695,7 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
             <div
               role={toastMessage.tone === 'error' ? 'alert' : 'status'}
               aria-live={toastMessage.tone === 'error' ? 'assertive' : 'polite'}
-              className={`flex items-center gap-3 rounded-xl bg-[var(--dark)] px-4 py-3 text-white shadow-2xl animate-in fade-in slide-in-from-bottom-2 duration-200 ${
+              className={`pointer-events-auto flex items-center gap-3 rounded-xl bg-[var(--dark)] px-4 py-3 text-white shadow-2xl animate-in fade-in slide-in-from-bottom-2 duration-200 ${
                 toastMessage.tone === 'error'
                   ? 'border border-[var(--red)]/70'
                   : 'border border-white/20'
@@ -1399,7 +1733,8 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
             </div>
           )}
         </div>
-      )}
+        );
+      })()}
     </div>
   );
 };

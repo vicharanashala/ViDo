@@ -8,7 +8,7 @@ import {
   Plus,
   X,
 } from 'lucide-react';
-import { NotificationBell } from '../teams/NotificationBell';
+import { NotificationBell, type NotificationBellProps } from '../teams/NotificationBell';
 import type { TaskNotification } from '../../data/taskNotifications';
 import { getTeamRepository } from '../teams/teamRepository';
 import { Team, TeamInvitation } from '../teams/types';
@@ -35,11 +35,19 @@ export interface WorkspaceTopBarProps {
   onNewTaskClick?: () => void;
   onCreateTeamClick?: () => void;
   onSignOut?: () => void;
-  invitations?: TeamInvitation[];
-  onRespondInvitation?: (invitationId: string, accept: boolean) => Promise<void>;
+  activity?: NotificationBellProps['activity'];
+  reminders?: NotificationBellProps['reminders'];
+  onOpenReminder?: NotificationBellProps['onOpenReminder'];
+  onClearActivity?: NotificationBellProps['onClearActivity'];
+  onDeleteActivity?: NotificationBellProps['onDeleteActivity'];
+  onToggleActivityRead?: NotificationBellProps['onToggleActivityRead'];
+  onMarkAllServerRead?: NotificationBellProps['onMarkAllServerRead'];
+  notificationStorageKey?: NotificationBellProps['storageKey'];
   insights?: TaskNotification[];
   onOpenTask?: (taskId: string) => void;
   onDismissNotification?: (notification: TaskNotification) => void;
+  invitations?: TeamInvitation[];
+  onRespondInvitation?: (invitationId: string, accept: boolean) => Promise<void>;
   currentDate?: string;
   basePath?: string;
   isSettings?: boolean;
@@ -71,11 +79,12 @@ export const WorkspaceTopBar: React.FC<WorkspaceTopBarProps> = ({
   onPriorityFilterChange,
   onOpenMobileMenu,
   onNewTaskClick,
-  invitations: propInvitations,
-  onRespondInvitation: propOnRespond,
+  activity, reminders, onOpenReminder, onClearActivity, onDeleteActivity, onToggleActivityRead, onMarkAllServerRead, notificationStorageKey,
   insights,
   onOpenTask,
   onDismissNotification,
+  invitations: propInvitations,
+  onRespondInvitation: propOnRespond,
   currentDate,
   basePath = '/preview',
   isSettings = false,
@@ -188,6 +197,7 @@ export const WorkspaceTopBar: React.FC<WorkspaceTopBarProps> = ({
       archived: 'Archived',
       calendar: 'Calendar',
       analytics: 'Analytics',
+      converse: 'Converse',
     };
     return { section: 'Workspace', page: map[sub] || 'Dashboard' };
   };
@@ -332,6 +342,14 @@ export const WorkspaceTopBar: React.FC<WorkspaceTopBarProps> = ({
         </div>
 
         <NotificationBell
+          activity={activity}
+          reminders={reminders}
+          onOpenReminder={onOpenReminder}
+          onClearActivity={onClearActivity}
+          onDeleteActivity={onDeleteActivity}
+          onToggleActivityRead={onToggleActivityRead}
+          onMarkAllServerRead={onMarkAllServerRead}
+          storageKey={notificationStorageKey}
           invitations={invitations}
           onRespond={handleRespondInvite}
           insights={insights}
