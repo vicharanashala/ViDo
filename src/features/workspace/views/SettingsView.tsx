@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Palette,
   User,
@@ -25,6 +25,8 @@ import {
   useDailyGoalPlugin,
   useUrgencyNotificationsPlugin,
 } from '../../../lib/pluginPreferences';
+import { resolveClientStateScope } from '../../../lib/clientStateScope';
+import { useAuth } from '../../auth';
 
 export type AccentCandidate = 'blue' | 'indigo' | 'green' | 'ocean' | 'obsidian';
 
@@ -182,8 +184,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [profileSaved, setProfileSaved] = useState(false);
 
   // Preference & Plugin state
+  const { user: authUser } = useAuth();
+  const clientStateScope = useMemo(
+    () => resolveClientStateScope({ isPreview, userId: authUser?.uid }),
+    [isPreview, authUser?.uid]
+  );
   const dailyGoal = useDailyGoalPlugin();
-  const urgencyNotifications = useUrgencyNotificationsPlugin();
+  const urgencyNotifications = useUrgencyNotificationsPlugin(clientStateScope);
   const [defaultCategory, setDefaultCategory] = useState<string>(() => {
     try {
       const saved = localStorage.getItem('vido_pref_category');

@@ -2,7 +2,14 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { AlertTriangle, Bell, BellRing, Check, CheckCheck, Clock, Trash2, Users, X } from 'lucide-react';
 import { TeamInvitation } from './types';
 import type { SampleTask } from '../../data/sampleTasks';
-import type { TaskNotification, NotificationUrgency } from '../../data/taskNotifications';
+import {
+  deduplicateRemindersAgainstInsights,
+  isPersistentNotification,
+  reminderNotificationKey,
+  taskNotificationKey,
+  type TaskNotification,
+  type NotificationUrgency,
+} from '../../data/taskNotifications';
 
 const URGENCY_STYLES: Record<
   NotificationUrgency,
@@ -149,37 +156,69 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
   const dismissedReminderSet = useMemo(() => new Set(readState.dismissedReminders), [readState.dismissedReminders]);
   const readInvitationSet = useMemo(() => new Set(readState.readInvitations), [readState.readInvitations]);
 
+  const visibleInsights = useMemo(() => {
+    const seen = new Set<string>();
+    return insights.filter((insight) => {
+      const key = taskNotificationKey(insight.targetTaskId, insight.type);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [insights]);
+
+  const dismissibleInsights = useMemo(
+    () => visibleInsights.filter((insight) => !isPersistentNotification(insight)),
+    [visibleInsights]
+  );
+
   const visibleActivity = useMemo(
     () => activity.filter((entry) => !dismissedActivitySet.has(getActivityKey(entry))),
     [activity, dismissedActivitySet],
   );
-  const visibleReminders = useMemo(
-    () => reminders.filter(({ task, label }) => !dismissedReminderSet.has(getReminderKey(task, label))),
-    [reminders, dismissedReminderSet],
-  );
+  const visibleReminders = useMemo(() => {
+    const deduped = deduplicateRemindersAgainstInsights(reminders, visibleInsights);
+    return deduped.filter(
+      ({ task, label }) => !dismissedReminderSet.has(getReminderKey(task, label))
+    );
+  }, [reminders, visibleInsights, dismissedReminderSet]);
 
-  const unreadActivityCount = useMemo(
-    () => visibleActivity.filter((entry) => !entry.isRead).length,
+  const unreadActivity = useMemo(
+    () => visibleActivity.filter((entry) => !entry.isRead),
     [visibleActivity],
   );
-  const unreadInvitationCount = useMemo(
-    () => invitations.filter((inv) => !readInvitationSet.has(inv.id)).length,
+  const unreadInvitations = useMemo(
+    () => invitations.filter((inv) => !readInvitationSet.has(inv.id)),
     [invitations, readInvitationSet],
   );
 
-  const insightCount = insights.length;
-  const total = unreadInvitationCount + visibleReminders.length + unreadActivityCount + insightCount;
+  // Count unique notification identities, not overlapping representations.
+  const total = useMemo(() => {
+    const unique = new Set<string>();
+    visibleInsights.forEach((insight) =>
+      unique.add(taskNotificationKey(insight.targetTaskId, insight.type))
+    );
+    visibleReminders.forEach((reminder) =>
+      unique.add(reminderNotificationKey(reminder))
+    );
+    unreadActivity.forEach((entry) => unique.add(`activity:${getActivityKey(entry)}`));
+    unreadInvitations.forEach((inv) => unique.add(`invitation:${inv.id}`));
+    return unique.size;
+  }, [visibleInsights, visibleReminders, unreadActivity, unreadInvitations]);
+
+  const insightCount = visibleInsights.length;
   const pendingCount = invitations.length;
   const hasAnyItem =
     visibleActivity.length > 0 ||
     visibleReminders.length > 0 ||
     invitations.length > 0 ||
     insightCount > 0;
-  const canMarkAllRead = total > 0;
+  const canMarkAllRead =
+    dismissibleInsights.length + visibleReminders.length +
+    unreadActivity.length + unreadInvitations.length > 0;
   const ariaLabel =
     insightCount === 0
       ? `Notifications: ${pendingCount} pending invitations${visibleActivity.length ? ', ' + visibleActivity.length + ' task updates' : ''}${visibleReminders.length ? ', ' + visibleReminders.length + ' task reminders' : ''}`
-      : `Notifications: ${total} alerts (${insightCount} task alerts, ${unreadInvitationCount} pending invitations${visibleActivity.length ? ', ' + visibleActivity.length + ' task updates' : ''}${visibleReminders.length ? ', ' + visibleReminders.length + ' task reminders' : ''})`;
+      : `Notifications: ${total} alerts (${insightCount} task alerts, ${pendingCount} pending invitations${visibleActivity.length ? ', ' + visibleActivity.length + ' task updates' : ''}${visibleReminders.length ? ', ' + visibleReminders.length + ' task reminders' : ''})`;
 
   const displayedActivity = useMemo(
     () => (activeTab === 'unread' ? visibleActivity.filter((entry) => !entry.isRead) : visibleActivity),
@@ -266,11 +305,16 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
     }));
   };
 
+  const handleDismissInsight = (insight: TaskNotification) => {
+    if (isPersistentNotification(insight)) return;
+    onDismissNotification?.(insight);
+  };
+
   const handleMarkAllRead = () => {
     const localActivityKeys = visibleActivity.filter((entry) => !entry.id || !onMarkAllServerRead).map(getActivityKey);
     const reminderKeys = visibleReminders.map(({ task, label }) => getReminderKey(task, label));
     const invitationIds = invitations.map((inv) => inv.id);
-    insights.forEach((insight) => onDismissNotification?.(insight));
+    dismissibleInsights.forEach(handleDismissInsight);
 
     updateReadState((current) => ({
       dismissedActivity: Array.from(new Set([...current.dismissedActivity, ...localActivityKeys])),
@@ -288,7 +332,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
   const handleClearAll = () => {
     const activityKeys = visibleActivity.filter((entry) => !entry.id || !onClearActivity).map(getActivityKey);
     const reminderKeys = visibleReminders.map(({ task, label }) => getReminderKey(task, label));
-    insights.forEach((insight) => onDismissNotification?.(insight));
+    dismissibleInsights.forEach(handleDismissInsight);
     updateReadState((current) => ({
       ...current,
       dismissedActivity: Array.from(new Set([...current.dismissedActivity, ...activityKeys])),
@@ -349,7 +393,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
                   <span>Mark all read</span>
                 </button>
               )}
-              {(visibleActivity.length > 0 || visibleReminders.length > 0 || insightCount > 0) && (
+              {(visibleActivity.length > 0 || visibleReminders.length > 0 || dismissibleInsights.length > 0) && (
                 <button
                   type="button"
                   onClick={handleClearAll}
@@ -397,8 +441,9 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
                 <div className="px-4 pt-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
                   Timeline &amp; Priority
                 </div>
-                {insights.map((insight) => {
+                {visibleInsights.map((insight) => {
                   const { label, className, Icon } = URGENCY_STYLES[insight.urgency];
+                  const isPersistent = isPersistentNotification(insight);
                   return (
                     <div key={insight.id} className="px-4 py-3 hover:bg-[var(--canvas)]/40 transition-colors">
                       <div className="flex items-start justify-between gap-2">
@@ -416,10 +461,10 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
                       </div>
                       <p className="text-xs text-[var(--muted)] mt-1 leading-relaxed">{insight.reason}</p>
                       <div className="mt-2 flex items-center justify-end gap-2">
-                        {onDismissNotification && (
+                        {!isPersistent && onDismissNotification && (
                           <button
                             type="button"
-                            onClick={() => onDismissNotification(insight)}
+                            onClick={() => handleDismissInsight(insight)}
                             className="px-2.5 py-1 rounded-md border border-[var(--line)] text-xs font-medium text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--canvas)] transition-colors cursor-pointer"
                           >
                             Dismiss

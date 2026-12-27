@@ -1,9 +1,13 @@
 import { useState, useEffect, useCallback } from 'react';
-import type { TaskNotification } from '../data/taskNotifications';
+import type { TaskNotification, NotificationTimeline } from '../data/taskNotifications';
+import {
+  scopedChangeEvent,
+  scopedStorageKey,
+  type ClientStateScope,
+} from './clientStateScope';
 
-export const NOTIFICATION_DISMISSALS_KEY = 'vido_notification_dismissals';
+export const NOTIFICATION_DISMISSALS_KEY = 'notification_dismissals';
 export const NOTIFICATION_DISMISS_COOLDOWN_MS = 24 * 60 * 60 * 1000;
-const NOTIFICATION_CHANGE_EVENT = 'vido:notifications-changed';
 
 /** `${taskId}:${type}` -> dismissal timestamp in milliseconds. */
 export type NotificationDismissals = Record<string, number>;
@@ -12,9 +16,19 @@ export function notificationKey(taskId: string, type: string): string {
   return `${taskId}:${type}`;
 }
 
-export function getNotificationDismissals(): NotificationDismissals {
+export function getNotificationDismissalsKey(
+  scope: ClientStateScope | null
+): string | null {
+  return scopedStorageKey(scope, NOTIFICATION_DISMISSALS_KEY);
+}
+
+export function getNotificationDismissals(
+  scope: ClientStateScope | null
+): NotificationDismissals {
+  const key = getNotificationDismissalsKey(scope);
+  if (!key) return {};
   try {
-    const raw = localStorage.getItem(NOTIFICATION_DISMISSALS_KEY);
+    const raw = localStorage.getItem(key);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as unknown;
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
@@ -24,32 +38,52 @@ export function getNotificationDismissals(): NotificationDismissals {
   }
 }
 
-function persistDismissals(dismissals: NotificationDismissals): void {
+function persistDismissals(
+  scope: ClientStateScope | null,
+  dismissals: NotificationDismissals
+): void {
+  const key = getNotificationDismissalsKey(scope);
+  if (!key) return;
   try {
-    localStorage.setItem(NOTIFICATION_DISMISSALS_KEY, JSON.stringify(dismissals));
+    localStorage.setItem(key, JSON.stringify(dismissals));
   } catch {
     // Ignore storage errors (private browsing / quota).
   }
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new Event(NOTIFICATION_CHANGE_EVENT));
+  const eventName = scopedChangeEvent(scope, 'notifications');
+  if (eventName && typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(eventName));
   }
 }
 
+/**
+ * Dismissing a tip suppresses that signal for its cooldown window. Persistent
+ * overdue alerts are never dismissed, and repeated dismissals are idempotent.
+ */
 export function dismissTaskNotification(
+  scope: ClientStateScope | null,
   taskId: string,
   type: string,
-  now = Date.now()
+  options: { now?: number; timeline?: NotificationTimeline } = {}
 ): NotificationDismissals {
-  const next = {
-    ...getNotificationDismissals(),
-    [notificationKey(taskId, type)]: now,
-  };
-  persistDismissals(next);
+  const current = getNotificationDismissals(scope);
+  if (options.timeline === 'overdue') return current;
+  const key = notificationKey(taskId, type);
+  const now = options.now ?? Date.now();
+  const dismissedAt = current[key];
+  if (
+    typeof dismissedAt === 'number' &&
+    Number.isFinite(dismissedAt) &&
+    now - dismissedAt < NOTIFICATION_DISMISS_COOLDOWN_MS
+  ) {
+    return current;
+  }
+  const next = { ...current, [key]: now };
+  persistDismissals(scope, next);
   return next;
 }
 
-export function clearNotificationDismissals(): void {
-  persistDismissals({});
+export function clearNotificationDismissals(scope: ClientStateScope | null): void {
+  persistDismissals(scope, {});
 }
 
 /**
@@ -67,26 +101,38 @@ export function isNotificationDismissed(
   return now - dismissedAt < NOTIFICATION_DISMISS_COOLDOWN_MS;
 }
 
-export function useNotificationDismissals() {
-  const [dismissals, setDismissals] = useState<NotificationDismissals>(getNotificationDismissals);
+export function useNotificationDismissals(scope: ClientStateScope | null) {
+  const [dismissals, setDismissals] = useState<NotificationDismissals>(() =>
+    getNotificationDismissals(scope)
+  );
 
   useEffect(() => {
-    const sync = () => setDismissals(getNotificationDismissals());
-    window.addEventListener(NOTIFICATION_CHANGE_EVENT, sync);
-    window.addEventListener('storage', sync);
-    return () => {
-      window.removeEventListener(NOTIFICATION_CHANGE_EVENT, sync);
-      window.removeEventListener('storage', sync);
+    setDismissals(getNotificationDismissals(scope));
+    const eventName = scopedChangeEvent(scope, 'notifications');
+    const storageKey = getNotificationDismissalsKey(scope);
+    if (!eventName || !storageKey) return;
+    const sync = () => setDismissals(getNotificationDismissals(scope));
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === storageKey) sync();
     };
-  }, []);
+    window.addEventListener(eventName, sync);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener(eventName, sync);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, [scope]);
 
-  const dismiss = useCallback((taskId: string, type: string) => {
-    setDismissals(dismissTaskNotification(taskId, type));
-  }, []);
+  const dismiss = useCallback(
+    (taskId: string, type: string, timeline?: NotificationTimeline) => {
+      setDismissals(dismissTaskNotification(scope, taskId, type, { timeline }));
+    },
+    [scope]
+  );
 
   const reset = useCallback(() => {
-    clearNotificationDismissals();
-  }, []);
+    clearNotificationDismissals(scope);
+  }, [scope]);
 
   return { dismissals, dismiss, reset };
 }

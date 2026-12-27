@@ -216,6 +216,51 @@ export function getTaskUrgency(
   return null;
 }
 
+/** Overdue alerts persist and can never be dismissed or marked read. */
+export function isPersistentNotification(
+  notification: Pick<TaskNotification, 'timeline'>
+): boolean {
+  return notification.timeline === 'overdue';
+}
+
+/** Stable identity for a task-scoped notification event (never text-based). */
+export function taskNotificationKey(taskId: string, type: string): string {
+  return `${taskId}:${type}`;
+}
+
+const LEGACY_REMINDER_TYPE: TaskNotificationType = 'deadline_risk';
+
+export interface LegacyTaskReminderRef {
+  task: Pick<SampleTask, 'id'>;
+  label: string;
+}
+
+export function reminderNotificationKey(reminder: LegacyTaskReminderRef): string {
+  return taskNotificationKey(reminder.task.id, LEGACY_REMINDER_TYPE);
+}
+
+/**
+ * Removes legacy reminders already represented by a Timeline & Priority insight
+ * (and any duplicate legacy reminders) using stable task/type identifiers.
+ */
+export function deduplicateRemindersAgainstInsights<T extends LegacyTaskReminderRef>(
+  reminders: T[],
+  insights: Pick<TaskNotification, 'targetTaskId' | 'type'>[]
+): T[] {
+  const represented = new Set(
+    insights.map((insight) =>
+      taskNotificationKey(insight.targetTaskId, insight.type)
+    )
+  );
+  const seen = new Set<string>();
+  return reminders.filter((reminder) => {
+    const key = reminderNotificationKey(reminder);
+    if (represented.has(key) || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 /** Builds the shared `Insight`-shaped notification list, sorted by urgency then deadline. */
 export function buildTaskNotifications(
   tasks: SampleTask[],

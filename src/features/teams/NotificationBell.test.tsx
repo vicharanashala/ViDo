@@ -22,6 +22,16 @@ const sampleInsights: TaskNotification[] = [
   },
 ];
 
+const overdueInsight: TaskNotification = {
+  ...sampleInsights[0],
+  id: 'task-overdue:deadline_risk',
+  targetTaskId: 'task-overdue',
+  title: 'Submit tax form',
+  reason: 'Overdue since 15 Nov — reschedule or log a checkpoint?',
+  urgency: 'critical',
+  timeline: 'overdue',
+};
+
 const sampleInvitations: TeamInvitation[] = [
   {
     id: 'invite-1',
@@ -307,6 +317,118 @@ describe('NotificationBell', () => {
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /notifications/i }));
     expect(screen.getByText('Nothing needs attention')).toBeInTheDocument();
+  });
+
+  it('counts a due-today task once when both insights and legacy reminders include it', () => {
+    const task = {
+      id: 'task-1',
+      category: 'work',
+      createdAt: '2026-11-10T09:00:00Z',
+      title: 'Review quarterly report',
+      dueDate: '2026-11-17',
+      priority: 'high',
+      state: 'active',
+    } as const;
+    render(
+      <NotificationBell
+        invitations={[]}
+        onRespond={vi.fn()}
+        insights={sampleInsights}
+        reminders={[{ task, label: 'Due today' }]}
+        onOpenReminder={vi.fn()}
+      />
+    );
+
+    expect(screen.getByTestId('notification-badge')).toHaveTextContent('1');
+    fireEvent.click(screen.getByRole('button', { name: /1 alerts/i }));
+    expect(screen.getAllByText('Review quarterly report')).toHaveLength(1);
+    expect(screen.queryByText('Task reminders')).not.toBeInTheDocument();
+  });
+
+  it('preserves legacy task reminders when urgency insights are disabled', () => {
+    const task = {
+      id: 'task-1',
+      category: 'work',
+      createdAt: '2026-11-10T09:00:00Z',
+      title: 'Review quarterly report',
+      dueDate: '2026-11-17',
+      priority: 'high',
+      state: 'active',
+    } as const;
+    render(
+      <NotificationBell
+        invitations={[]}
+        onRespond={vi.fn()}
+        insights={[]}
+        reminders={[{ task, label: 'Due today' }]}
+      />
+    );
+
+    expect(screen.getByTestId('notification-badge')).toHaveTextContent('1');
+    fireEvent.click(screen.getByRole('button', { name: /notifications/i }));
+    expect(screen.getByText('Task reminders')).toBeInTheDocument();
+    expect(screen.getByText('Review quarterly report')).toBeInTheDocument();
+  });
+
+  it('never offers Dismiss for an overdue alert and keeps it visible', () => {
+    const onDismissNotification = vi.fn();
+    render(
+      <NotificationBell
+        invitations={[]}
+        onRespond={vi.fn()}
+        insights={[overdueInsight]}
+        onDismissNotification={onDismissNotification}
+      />
+    );
+
+    expect(screen.getByTestId('notification-badge')).toHaveTextContent('1');
+    fireEvent.click(screen.getByRole('button', { name: /1 alerts/i }));
+    expect(screen.getByText('Submit tax form')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /dismiss/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /mark all read/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /clear all/i })).not.toBeInTheDocument();
+    expect(onDismissNotification).not.toHaveBeenCalled();
+  });
+
+  it('skips persistent overdue alerts during Mark all read and Clear all', () => {
+    const onDismissNotification = vi.fn();
+    const props = {
+      invitations: [],
+      onRespond: vi.fn(),
+      onDismissNotification,
+      insights: [overdueInsight, sampleInsights[0]],
+    };
+    const { rerender } = render(<NotificationBell {...props} />);
+
+    expect(screen.getByTestId('notification-badge')).toHaveTextContent('2');
+    fireEvent.click(screen.getByRole('button', { name: /2 alerts/i }));
+    fireEvent.click(screen.getByRole('button', { name: /mark all read/i }));
+    expect(onDismissNotification).toHaveBeenCalledTimes(1);
+    expect(onDismissNotification).toHaveBeenCalledWith(sampleInsights[0]);
+
+    // Simulate the dismissible insight leaving state; the overdue alert persists.
+    rerender(<NotificationBell {...props} insights={[overdueInsight]} />);
+    expect(screen.getByTestId('notification-badge')).toHaveTextContent('1');
+    expect(screen.queryByRole('button', { name: /mark all read/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /clear all/i })).not.toBeInTheDocument();
+    expect(onDismissNotification).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not dismiss overdue alerts when Clear all removes dismissible notifications', () => {
+    const onDismissNotification = vi.fn();
+    render(
+      <NotificationBell
+        invitations={[]}
+        onRespond={vi.fn()}
+        onDismissNotification={onDismissNotification}
+        insights={[overdueInsight, sampleInsights[0]]}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /2 alerts/i }));
+    fireEvent.click(screen.getByRole('button', { name: /clear all/i }));
+    expect(onDismissNotification).toHaveBeenCalledTimes(1);
+    expect(onDismissNotification).toHaveBeenCalledWith(sampleInsights[0]);
   });
 });
 

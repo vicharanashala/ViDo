@@ -2,9 +2,13 @@ import { describe, it, expect } from 'vitest';
 import type { SampleTask } from './sampleTasks';
 import {
   buildTaskNotifications,
+  deduplicateRemindersAgainstInsights,
   getDeadlineAlignmentHint,
   getTaskTimeline,
   getTaskUrgency,
+  isPersistentNotification,
+  reminderNotificationKey,
+  taskNotificationKey,
 } from './taskNotifications';
 
 const NOW = new Date(2026, 10, 17, 12, 0); // Tuesday 17 Nov 2026, 12:00
@@ -202,5 +206,48 @@ describe('getDeadlineAlignmentHint', () => {
 
   it('returns null for a calm selection', () => {
     expect(getDeadlineAlignmentHint({ dueDate: '2026-11-20', priority: 'low' })).toBeNull();
+  });
+});
+
+describe('notification identity and deduplication', () => {
+  it('marks overdue insights as persistent and other timelines as dismissible', () => {
+    expect(isPersistentNotification({ timeline: 'overdue' })).toBe(true);
+    expect(isPersistentNotification({ timeline: 'due_today' })).toBe(false);
+    expect(isPersistentNotification({ timeline: 'due_soon' })).toBe(false);
+    expect(isPersistentNotification({ timeline: 'later' })).toBe(false);
+  });
+
+  it('deduplicates legacy reminders using stable task and type identities', () => {
+    const tasks = [
+      makeTask({ id: 'task-1', dueDate: '2026-11-17', priority: 'high' }),
+      makeTask({ id: 'task-2', dueDate: '2026-11-17', priority: 'low' }),
+    ];
+    const insights = buildTaskNotifications(tasks, NOW);
+    expect(insights.map((i) => i.id)).toEqual([
+      'task-1:deadline_risk',
+      'task-2:deadline_risk',
+    ]);
+
+    const reminders = [
+      { task: tasks[0], label: 'Needs attention' },
+      { task: tasks[1], label: 'Due today' },
+      { task: tasks[0], label: 'Due today' },
+    ];
+    expect(
+      deduplicateRemindersAgainstInsights(reminders, insights).map((r) => r.task.id)
+    ).toEqual([]);
+    expect(taskNotificationKey('task-1', 'deadline_risk')).toBe('task-1:deadline_risk');
+    expect(reminderNotificationKey(reminders[0])).toBe('task-1:deadline_risk');
+  });
+
+  it('keeps unrelated legacy reminders when no matching insight exists', () => {
+    const other = makeTask({ id: 'task-3', dueDate: '2026-11-17' });
+    const insights = buildTaskNotifications([makeTask({ id: 'task-1' })], NOW);
+    expect(
+      deduplicateRemindersAgainstInsights(
+        [{ task: other, label: 'Due today' }],
+        insights
+      )
+    ).toHaveLength(1);
   });
 });

@@ -74,8 +74,10 @@ import { usePlanningTargets } from './usePlanningTargets';
 import { useCategories } from './useCategories';
 import {
   buildTaskNotifications,
+  isPersistentNotification,
   type TaskNotification,
 } from '../../data/taskNotifications';
+import { resolveClientStateScope } from '../../lib/clientStateScope';
 import {
   isNotificationDismissed,
   useNotificationDismissals,
@@ -265,6 +267,10 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
   const isLive = !isPreview;
   const basePath = isPreview ? '/preview' : '/workspace';
   const referenceDate = isPreview ? BENCHMARK_DATE_STR : todayISO();
+  const clientStateScope = useMemo(
+    () => resolveClientStateScope({ isPreview, userId: authUser?.uid }),
+    [isPreview, authUser?.uid]
+  );
 
   const user = isPreview
     ? { id: 'demo-user-uid', name: 'Demo User', email: 'demo@vido.app' }
@@ -520,8 +526,10 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
   const [restoringTaskIds, setRestoringTaskIds] = useState<Set<string>>(
     () => new Set()
   );
-  const { dismissals, dismiss: dismissNotification } = useNotificationDismissals();
-  const { enabled: urgencyNotificationsEnabled } = useUrgencyNotificationsPlugin();
+  const { dismissals, dismiss: dismissNotification } =
+    useNotificationDismissals(clientStateScope);
+  const { enabled: urgencyNotificationsEnabled } =
+    useUrgencyNotificationsPlugin(clientStateScope);
   const toastTimeoutRef = useRef<number | null>(null);
   const pendingDeletionOverridesRef = useRef(
     new Map<string, PendingTaskDeletion | null>()
@@ -699,22 +707,32 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
 
   const insights = useMemo(() => {
     if (!urgencyNotificationsEnabled) return [];
-    return buildTaskNotifications(tasks, isPreview ? PREVIEW_NOW : new Date(), {
+    return buildTaskNotifications(tasks, isPreview ? PREVIEW_NOW : reminderTick, {
       isDismissed: (notification) => isNotificationDismissed(notification, dismissals),
-      getPostponementCount: (taskId) => getTaskPostponement(taskId)?.count ?? 0,
+      getPostponementCount: (taskId) =>
+        getTaskPostponement(clientStateScope, taskId)?.count ?? 0,
       limit: 12,
     });
-  }, [tasks, isPreview, urgencyNotificationsEnabled, dismissals]);
+  }, [
+    tasks,
+    isPreview,
+    reminderTick,
+    urgencyNotificationsEnabled,
+    dismissals,
+    clientStateScope,
+  ]);
 
   const handleInsightAction = (
     notification: TaskNotification,
     action: 'accepted' | 'dismissed'
   ) => {
-    recordInsightFeedback({
+    if (action === 'dismissed' && isPersistentNotification(notification)) return;
+    recordInsightFeedback(clientStateScope, {
       insightId: notification.id,
       targetTaskId: notification.targetTaskId,
       type: notification.type,
       action,
+      timeline: notification.timeline,
     });
   };
 
@@ -722,6 +740,15 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
     const task = tasks.find((candidate) => candidate.id === taskId);
     if (task) handleTaskClick(task);
   };
+
+  // Legacy reminders are only shown when Timeline & Priority insights are off,
+  // so the same task never appears twice in the bell.
+  const legacyReminders = urgencyNotificationsEnabled
+    ? []
+    : [
+        ...views.needsAttention.map((task) => ({ task, label: 'Needs attention' })),
+        ...views.today.map((task) => ({ task, label: 'Due today' })),
+      ];
 
   const commitCreateTask = (newTask: SampleTask) => {
     setTasks((prev) => [newTask, ...prev]);
@@ -1007,7 +1034,7 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
       const current = tasks.find(t => t.id === taskId);
       if (!current) throw new Error('Task unavailable');
       if (updates.dueDate && updates.dueDate > current.dueDate) {
-        recordTaskPostponement(taskId, current.dueDate, updates.dueDate);
+        recordTaskPostponement(clientStateScope, taskId, current.dueDate, updates.dueDate);
       }
       const edited = { ...current, ...updates };
       setTasks(previous => previous.map(t => t.id === taskId ? edited : t));
@@ -1025,7 +1052,7 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
       updates.dueDate &&
       updates.dueDate > existing.dueDate
     ) {
-      recordTaskPostponement(taskId, existing.dueDate, updates.dueDate);
+      recordTaskPostponement(clientStateScope, taskId, existing.dueDate, updates.dueDate);
     }
 
     const updatedTask = await updateUserTask(taskId, updates, authUser.uid);
@@ -1236,7 +1263,7 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
         <div className="flex flex-col flex-1 min-w-0 min-h-0">
           <WorkspaceTopBar
             activity={mappedActivity}
-            reminders={[...views.needsAttention.map(task => ({ task, label: "Needs attention" })), ...views.today.map(task => ({ task, label: "Due today" }))]}
+            reminders={legacyReminders}
             onOpenReminder={handleTaskClick}
             onClearActivity={clearActivity}
             onDeleteActivity={isPreview ? undefined : handleDeleteNotification}
@@ -1273,8 +1300,13 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
               handleOpenNotificationTask(taskId);
             }}
             onDismissNotification={(notification) => {
+              if (isPersistentNotification(notification)) return;
               handleInsightAction(notification, 'dismissed');
-              dismissNotification(notification.targetTaskId, notification.type);
+              dismissNotification(
+                notification.targetTaskId,
+                notification.type,
+                notification.timeline
+              );
             }}
             onRespondInvitation={async (invitationId, accept) => {
               const repo = getTeamRepository();

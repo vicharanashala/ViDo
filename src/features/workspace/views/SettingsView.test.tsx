@@ -188,10 +188,10 @@ describe('SettingsView', () => {
 
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-checked', 'false');
-    expect(localStorage.getItem('vido_plugin_urgency_notifications')).toBe('false');
+    expect(localStorage.getItem('vido:preview:plugin_urgency_notifications')).toBe('false');
 
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-checked', 'true');
-    expect(localStorage.getItem('vido_plugin_urgency_notifications')).toBe('true');
+    expect(localStorage.getItem('vido:preview:plugin_urgency_notifications')).toBe('true');
   });
 });
