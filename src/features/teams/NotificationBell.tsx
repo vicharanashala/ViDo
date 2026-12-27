@@ -66,6 +66,43 @@ function loadReadState(storageKey?: string): ReadNotificationState {
   }
 }
 
+import type { SampleTask } from '../../data/sampleTasks';
+
+interface ReadNotificationState {
+  dismissedActivity: string[];
+  dismissedReminders: string[];
+  readInvitations: string[];
+}
+
+const EMPTY_READ_STATE: ReadNotificationState = {
+  dismissedActivity: [],
+  dismissedReminders: [],
+  readInvitations: [],
+};
+
+function getActivityKey(entry: { title: string; action: string; at: string }): string {
+  return `${entry.at}:${entry.action}:${entry.title}`;
+}
+
+function getReminderKey(task: SampleTask, label: string): string {
+  return `${task.id}:${label}:${task.dueDate}:${task.dueTime ?? ''}`;
+}
+
+function loadReadState(storageKey?: string): ReadNotificationState {
+  if (!storageKey) return EMPTY_READ_STATE;
+  try {
+    const raw = JSON.parse(localStorage.getItem(storageKey) || 'null');
+    if (!raw || typeof raw !== 'object') return EMPTY_READ_STATE;
+    return {
+      dismissedActivity: Array.isArray(raw.dismissedActivity) ? raw.dismissedActivity.filter((k: unknown): k is string => typeof k === 'string') : [],
+      dismissedReminders: Array.isArray(raw.dismissedReminders) ? raw.dismissedReminders.filter((k: unknown): k is string => typeof k === 'string') : [],
+      readInvitations: Array.isArray(raw.readInvitations) ? raw.readInvitations.filter((k: unknown): k is string => typeof k === 'string') : [],
+    };
+  } catch {
+    return EMPTY_READ_STATE;
+  }
+}
+
 export interface NotificationBellProps {
   activity?: NotificationActivityEntry[];
   reminders?: { task: SampleTask; label: string }[];
