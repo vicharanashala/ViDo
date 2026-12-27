@@ -189,11 +189,12 @@ function findConflicts(
   }
 
   for (const event of calendarEvents) {
-    if (event.date !== date || !event.startTime) continue;
-    const eStart = timeToMinutes(event.startTime);
+    const eventStart = event.startTime ?? event.time;
+    if (event.date !== date || !eventStart) continue;
+    const eStart = timeToMinutes(eventStart);
     const eEnd = event.endTime ? timeToMinutes(event.endTime) : eStart + 30;
     if (start < eEnd && end > eStart) {
-      hits.push({ title: event.title, start: event.startTime, end: event.endTime || minutesToTime(eEnd) });
+      hits.push({ title: event.title, start: eventStart, end: event.endTime || minutesToTime(eEnd) });
     }
   }
 
@@ -214,8 +215,9 @@ function findNextOpenSlot(
     busy.push({ start: s, end: s + 30 });
   }
   for (const event of calendarEvents) {
-    if (event.date !== date || !event.startTime) continue;
-    const s = timeToMinutes(event.startTime);
+    const eventStart = event.startTime ?? event.time;
+    if (event.date !== date || !eventStart) continue;
+    const s = timeToMinutes(eventStart);
     const e = event.endTime ? timeToMinutes(event.endTime) : s + 30;
     busy.push({ start: s, end: e });
   }

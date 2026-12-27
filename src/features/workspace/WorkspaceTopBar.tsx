@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { NotificationBell, type NotificationBellProps } from '../teams/NotificationBell';
+import type { TaskNotification } from '../../data/taskNotifications';
 import { getTeamRepository } from '../teams/teamRepository';
 import { Team, TeamInvitation } from '../teams/types';
 import { formatTopBarDate } from '../../utils/dateUtils';
@@ -42,6 +43,9 @@ export interface WorkspaceTopBarProps {
   onToggleActivityRead?: NotificationBellProps['onToggleActivityRead'];
   onMarkAllServerRead?: NotificationBellProps['onMarkAllServerRead'];
   notificationStorageKey?: NotificationBellProps['storageKey'];
+  insights?: TaskNotification[];
+  onOpenTask?: (taskId: string) => void;
+  onDismissNotification?: (notification: TaskNotification) => void;
   invitations?: TeamInvitation[];
   onRespondInvitation?: (invitationId: string, accept: boolean) => Promise<void>;
   currentDate?: string;
@@ -76,6 +80,9 @@ export const WorkspaceTopBar: React.FC<WorkspaceTopBarProps> = ({
   onOpenMobileMenu,
   onNewTaskClick,
   activity, reminders, onOpenReminder, onClearActivity, onDeleteActivity, onToggleActivityRead, onMarkAllServerRead, notificationStorageKey,
+  insights,
+  onOpenTask,
+  onDismissNotification,
   invitations: propInvitations,
   onRespondInvitation: propOnRespond,
   currentDate,
@@ -345,6 +352,9 @@ export const WorkspaceTopBar: React.FC<WorkspaceTopBarProps> = ({
           storageKey={notificationStorageKey}
           invitations={invitations}
           onRespond={handleRespondInvite}
+          insights={insights}
+          onOpenTask={onOpenTask}
+          onDismissNotification={onDismissNotification}
         />
 
         {onNewTaskClick && (

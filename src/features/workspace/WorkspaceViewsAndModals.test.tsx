@@ -71,6 +71,9 @@ const workspaceTask = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.removeItem('vido.previewTasks');
+  localStorage.removeItem('vido.taskActivity.preview');
+  localStorage.removeItem('vido.notificationsRead.preview');
   mockUseAuth.mockReturnValue({
     user: null,
     loading: false,

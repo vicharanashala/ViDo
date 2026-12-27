@@ -76,3 +76,7 @@ Thumbs.db
 
 # Personal workbench
 /vish-workbench/
+
+# Local-only development/testing dataset (never committed or pushed)
+/intelligent-layer/data/*
+!/intelligent-layer/data/.gitkeep

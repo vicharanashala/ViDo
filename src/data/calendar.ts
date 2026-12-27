@@ -5,10 +5,12 @@ export interface CalendarEvent {
   title: string;
   date: string; // YYYY-MM-DD
   time?: string; // HH:mm
+  startTime?: string; // HH:mm (used by Converse planner)
   endTime?: string; // HH:mm
   description?: string;
   source: 'calendar';
   linkedTaskId?: string;
+  createdAt?: string;
 }
 
 /** Sample calendar events shown in the preview workspace. */
