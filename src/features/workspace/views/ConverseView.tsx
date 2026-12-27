@@ -1,787 +1,1367 @@
 ﻿import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarClock, FileText, Mic, MicOff, Send, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import {
+  CalendarClock,
+  Check,
+  ChevronDown,
+  FileText,
+  MessageSquare,
+  Mic,
+  Send,
+  Sparkles,
+  Square,
+  Volume2,
+  X,
+} from 'lucide-react';
 import { Badge, Button } from '../../../components/ui';
+import type { CalendarEvent } from '../../../data/calendar';
 import type { SampleTask } from '../../../data/sampleTasks';
+import { normalizeSpace } from '../../../data/converseNlu';
+import {
+  EMPTY_DIALOG_STATE,
+  planConverseTurn,
+  type AssistantPersonaName,
+  type DialogState,
+  type TaskBookingDraft,
+} from '../../../data/conversePlanner';
 import { answerTaskQuery, parseTaskQuery } from '../../../data/taskQuery';
+import {
+  checkTaskCreationConflict,
+  findNextOpenSlotOnDate,
+} from '../../../data/taskIntelligence';
 import { getTodayDateString } from '../../../utils/dateUtils';
-import * as pdfjsLib from 'pdfjs-dist';
-import pdfjsWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
+import {
+  answerFromFile,
+  parseUploadedFile,
+  readPdfText,
+  type UploadedFileInfo,
+  type UploadedTaskItem,
+} from './converseFileHelper';
+import {
+  ENGLISH_LOCALE_OPTIONS,
+  VOICE_AGENTS,
+  formatForSpeech,
+  getDefaultEnglishLocale,
+  getSpeechRecognitionHint,
+  mergeTranscriptOverlap,
+  pickVoice,
+  refineEnglishTranscript,
+  softVoiceGreeting,
+  type AgentId,
+  type EnglishLocale,
+  type SpeechRecognitionErrorEventLike,
+  type SpeechRecognitionEventLike,
+  type SpeechRecognitionLike,
+  type VoiceAgent,
+  type WindowWithSpeech,
+} from './converseSpeech';
+import './ConverseView.css';
 
 type Role = 'user' | 'assistant';
 
 interface ChatMessage {
   id: string;
   role: Role;
+  sender: string;
   liveTaskList?: boolean;
   text: string;
+  quickReplies?: string[];
   createdAt: string;
-}
-
-interface DocNode {
-  id: string;
-  kind: 'sentence' | 'task' | 'date' | 'time' | 'person';
-  label: string;
-  source: string;
-}
-
-interface DocEdge {
-  from: string;
-  to: string;
-  kind: 'mentions' | 'has_date' | 'has_time' | 'has_owner';
-}
-
-interface DocGraph {
-  name: string;
-  text: string;
-  nodes: DocNode[];
-  edges: DocEdge[];
-}
-
-interface BookingDraft {
-  title: string;
-  dueDate: string;
-  dueTime?: string;
-  description?: string;
-  confidence: number;
-  source: string;
 }
 
 export interface ConverseViewProps {
   tasks: SampleTask[];
   onEditTask?: (task: SampleTask) => void;
+  onToggleTask?: (task: SampleTask) => void;
   dashboardTasks?: SampleTask[];
+  calendarEvents?: CalendarEvent[];
   onCreateTask: (task: SampleTask) => Promise<void>;
   isPreview?: boolean;
+  selectedAgentId?: AgentId;
+  onSelectAgent?: (agentId: AgentId) => void;
 }
 
-const TASK_WORDS = [
-  'task', 'tasks', 'todo', 'to-do', 'book', 'booking', 'schedule', 'plan', 'remind',
-  'reminder', 'deadline', 'due', 'meeting', 'appointment', 'follow up', 'follow-up',
-  'today', 'tomorrow', 'tommorow', 'tmrw', 'yesterday', 'upcoming', 'overdue', 'complete',
-  'pending', 'assign', 'calendar', 'week', 'month', 'year', 'back', 'ago',
-  'january', 'february', 'march', 'april', 'june', 'july', 'august', 'september', 'october', 'november', 'december',
-  'jan', 'feb', 'mar', 'apr', 'jun', 'jul', 'aug', 'sep', 'sept', 'oct', 'nov', 'dec',
+const SUGGESTIONS = [
+  'What tasks do I have tomorrow?',
+  'Total tasks in January',
+  'Tasks from a month back',
+  'Show my today tasks',
+  'What tasks are overdue?',
+  'Hey book a task',
 ];
-
-const ACTION_WORDS = ['book', 'schedule', 'add', 'create', 'remind', 'set', 'plan', 'assign', 'follow up', 'follow-up'];
 
 function uid(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-function isTaskRelated(text: string): boolean {
-  const lower = text.toLowerCase();
-  return TASK_WORDS.some((w) => lower.includes(w));
-}
-
-function isBookingIntent(text: string): boolean {
-  const lower = text.toLowerCase();
-  return ACTION_WORDS.some((w) => lower.includes(w));
-}
-
-function normalizeSpace(value: string): string {
-  return value.replace(/\s+/g, ' ').trim();
-}
-
-async function readPdfText(file: File): Promise<string> {
-  const data = new Uint8Array(await file.arrayBuffer());
-  const pdf = await pdfjsLib.getDocument({ data }).promise;
-  const parts: string[] = [];
-  const maxPages = Math.min(pdf.numPages, 20);
-  for (let pageNum = 1; pageNum <= maxPages; pageNum += 1) {
-    const page = await pdf.getPage(pageNum);
-    const content = await page.getTextContent();
-    const cells = content.items.filter(item => 'str' in item).filter(item => item.str.trim());
-    const column = (label: string) => cells.find(item => item.str.trim().toLowerCase() === label)?.transform[4];
-    const dateX = column('date'), timeX = column('time'), titleX = column('task title'), detailsX = column('details');
-    if (dateX !== undefined && timeX !== undefined && titleX !== undefined && detailsX !== undefined) {
-      const dates = cells.filter(item => Math.abs(item.transform[4] - dateX) < 3 &&
-        /^(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*,?\s+)?(?:\d{1,2}\s+[a-z]{3,9}|20\d\d-\d\d-\d\d)$/i.test(item.str.trim()));
-      if (dates.length) {
-        for (const date of dates) {
-          const nearby = cells.filter(item => Math.abs(item.transform[5] - date.transform[5]) < 12);
-          const time = nearby.find(item => Math.abs(item.transform[4] - timeX) < 3)?.str.match(/\b\d{1,2}:\d{2}(?:\s*[ap]m)?\b/i)?.[0];
-          const title = nearby.filter(item => item.transform[4] >= titleX - 2 && item.transform[4] < detailsX - 2)
-            .sort((a, b) => b.transform[5] - a.transform[5] || a.transform[4] - b.transform[4])
-            .map(item => item.str.trim()).join(' ');
-          if (time && title) parts.push([date.str.trim(), time, title].join('\t'));
-        }
-        continue;
-      }
-    }
-    const rows: string[] = [];
-    let previousY = NaN;
-    let right = 0;
-    for (const item of content.items) {
-      if (!('str' in item) || !item.str.trim()) continue;
-      const [, , , , x, y] = item.transform;
-      if (!rows.length || Math.abs(y - previousY) > 3) rows.push('');
-      const row = rows.length - 1;
-      rows[row] += (rows[row] ? (x - right > 8 ? '\t' : ' ') : '') + item.str.trim();
-      previousY = y;
-      right = x + item.width;
-    }
-    const text = rows.join('\n');
-    if (text.trim()) parts.push(text);
-  }
-  return parts.join('\n');
-}
-
-function toIsoDate(date: Date): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-function parseDateFromText(text: string, todayStr: string): string | undefined {
-  const lower = text.toLowerCase();
-  if (lower.includes('tomorrow')) {
-    const t = new Date(`${todayStr}T00:00:00`);
-    t.setDate(t.getDate() + 1);
-    return toIsoDate(t);
-  }
-  if (lower.includes('today')) return todayStr;
-
-  const iso = text.match(/\b(20\d{2})-(\d{2})-(\d{2})\b/);
-  if (iso) return iso[0];
-
-  const slash = text.match(/\b(\d{1,2})[\/\-](\d{1,2})[\/\-](20\d{2})\b/);
-  if (slash) {
-    const a = Number(slash[1]);
-    const b = Number(slash[2]);
-    const y = Number(slash[3]);
-    const mm = a > 12 ? b : a;
-    const dd = a > 12 ? a : b;
-    const dt = new Date(y, mm - 1, dd);
-    if (!Number.isNaN(dt.getTime())) return toIsoDate(dt);
-  }
-
-  const month = text.match(
-    /\b(\d{1,2})\s+(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s*(20\d{2})?\b/i,
-  );
-  if (month) {
-    const day = Number(month[1]);
-    const name = month[2].toLowerCase().slice(0, 3);
-    const map: Record<string, number> = { jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11 };
-    const year = month[3] ? Number(month[3]) : Number(todayStr.slice(0, 4));
-    const dt = new Date(year, map[name], day);
-    if (!Number.isNaN(dt.getTime())) return toIsoDate(dt);
-  }
-  return undefined;
-}
-
-function parseTimeFromText(text: string): string | undefined {
-  const m = text.match(/\b([01]?\d|2[0-3])[:.]([0-5]\d)\s*(am|pm)?\b/i) || text.match(/\b(\d{1,2})\s*(am|pm)\b/i);
-  if (!m) return undefined;
-  if (m[2] && /am|pm/i.test(m[3] || '')) {
-    let h = Number(m[1]);
-    const min = Number(m[2]);
-    const ap = (m[3] || '').toLowerCase();
-    if (ap === 'pm' && h < 12) h += 12;
-    if (ap === 'am' && h === 12) h = 0;
-    return `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
-  }
-  if (m[2] && !/am|pm/i.test(m[2])) {
-    const h = Number(m[1]);
-    const min = Number(m[2]);
-    if (h >= 0 && h <= 23 && min >= 0 && min <= 59) return `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
-  }
-  let h = Number(m[1]);
-  const ap = (m[2] || '').toLowerCase();
-  if (ap === 'pm' && h < 12) h += 12;
-  if (ap === 'am' && h === 12) h = 0;
-  if (h >= 0 && h <= 23) return `${String(h).padStart(2, '0')}:00`;
-  return undefined;
-}
-
-function extractTitle(text: string): string {
-  let cleaned = normalizeSpace(text);
-  cleaned = cleaned.replace(/^(hey|hi|hello|ok|okay|please|can you|could you|would you|i want to|i need to|let's|lets)\b[\s,!.-]*/i, '');
-  cleaned = cleaned.replace(/^(please\s+)?(can you\s+)?(could you\s+)?(book|schedule|add|create|remind me to|remind me|remind|set up|set|plan)\s+/i, '');
-  cleaned = cleaned.replace(/^(a\s+)?(new\s+)?(task|booking|reminder|meeting|appointment)\s*/i, '');
-  cleaned = cleaned.replace(/^(to|for|about)\s+/i, '');
-  cleaned = cleaned.replace(/\b(by|on|at|before|due)\s+(today|tomorrow)\b/gi, ' ');
-  cleaned = cleaned.replace(/\b(today|tomorrow)\b/gi, ' ');
-  cleaned = cleaned.replace(/\b(on\s+)?\d{1,2}[\/\-]\d{1,2}[\/\-]20\d{2}\b/gi, ' ');
-  cleaned = cleaned.replace(/\b(on\s+)?20\d{2}-\d{2}-\d{2}\b/gi, ' ');
-  cleaned = cleaned.replace(/\b(at\s+)?\d{1,2}([:.]\d{2})?\s*(am|pm)\b/gi, ' ');
-  cleaned = cleaned.replace(/\b(at\s+)?([01]?\d|2[0-3])[:.][0-5]\d\b/gi, ' ');
-  cleaned = normalizeSpace(cleaned.replace(/[.?!]+$/g, '').replace(/^(to|for|about)\s+/i, ''));
-  if (cleaned.length >= 3) return cleaned.slice(0, 80);
-  return '';
-}
-
-function buildGraph(name: string, text: string): DocGraph {
-  const documentYear = (name + ' ' + text.slice(0, 200)).match(/\b(20\d{2})\b|_(20\d{2})(?=\D|$)/);
-  const calendar = documentYear ? (documentYear[1] || documentYear[2]) + '-01-01' : getTodayDateString();
-  const datedRow = /^(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*,?\s+)?(\d{1,2}\s+[a-z]{3,9}(?:\s+20\d{2})?|20\d{2}-\d{2}-\d{2})\s+(\d{1,2}:\d{2}(?:\s*[ap]m)?)\s+(.+)$/i;
-  const sentences = text
-    .split(/\n+|(?<=[.!?])\s+/)
-    .map((s) => s.trim())
-    .filter((s) => s.length > 8)
-    .slice(0, 120);
-
-  const nodes: DocNode[] = [];
-  const edges: DocEdge[] = [];
-  const seen = new Set<string>();
-  const addNode = (node: DocNode) => {
-    if (node.kind === 'task') { nodes.push(node); return node; }
-    const key = `${node.kind}:${node.label.toLowerCase()}`;
-    if (seen.has(key)) return nodes.find((n) => `${n.kind}:${n.label.toLowerCase()}` === key)!;
-    seen.add(key);
-    nodes.push(node);
-    return node;
+function makeTaskFromDraft(draft: TaskBookingDraft): SampleTask {
+  const notes: string[] = [];
+  if (draft.description) notes.push(draft.description);
+  if (draft.recurrenceLabel) notes.push(`Repeats: ${draft.recurrenceLabel}`);
+  if (draft.durationMinutes) notes.push(`Estimated: ${draft.durationMinutes} min`);
+  if (draft.reminderTime) notes.push(`Reminder: ${draft.reminderTime}`);
+  return {
+    id: uid('task'),
+    title: draft.title,
+    description: notes.length ? notes.join(' · ') : 'Added in Converse',
+    dueDate: draft.dueDate,
+    dueTime: draft.dueTime,
+    priority: draft.priority,
+    state: 'active',
+    category: 'personal',
+    createdAt: new Date().toISOString(),
   };
-
-  sentences.forEach((sentence, index) => {
-    if (/^(?:week\s+\d+\s*[:\-]|monthly task planner\b|date\s+time\s+task\b)/i.test(sentence)) return;
-    const row = sentence.match(datedRow);
-    const title = row ? row[3].split(/\t+/)[0].trim() : extractTitle(sentence);
-    const sNode = addNode({ id: `s-${index}`, kind: 'sentence', label: sentence.slice(0, 140), source: sentence });
-    const date = parseDateFromText(row ? row[1] : sentence, calendar);
-    const time = parseTimeFromText(sentence);
-    const bookingLike = !!row || isTaskRelated(sentence) || /\b(meet|submit|review|call|pay|send|prepare|finish|complete|deliver|exam|assignment)\b/i.test(sentence);
-
-    if (date) {
-      const dNode = addNode({ id: uid('date'), kind: 'date', label: date, source: sentence });
-      edges.push({ from: sNode.id, to: dNode.id, kind: 'has_date' });
-    }
-    if (time) {
-      const tNode = addNode({ id: uid('time'), kind: 'time', label: time, source: sentence });
-      edges.push({ from: sNode.id, to: tNode.id, kind: 'has_time' });
-    }
-    if (bookingLike && title) {
-      const taskNode = addNode({ id: uid('task'), kind: 'task', label: title, source: sentence });
-      edges.push({ from: sNode.id, to: taskNode.id, kind: 'mentions' });
-      if (date) {
-        const dNode = nodes.find((n) => n.kind === 'date' && n.label === date)!;
-        edges.push({ from: taskNode.id, to: dNode.id, kind: 'has_date' });
-      }
-      if (time) {
-        const tNode = nodes.find((n) => n.kind === 'time' && n.label === time)!;
-        edges.push({ from: taskNode.id, to: tNode.id, kind: 'has_time' });
-      }
-    }
-  });
-
-  return { name, text, nodes, edges };
 }
 
-function graphToDrafts(graph: DocGraph, todayStr: string): BookingDraft[] {
-  const tasks = graph.nodes.filter((n) => n.kind === 'task');
-  return tasks.map((task) => {
-    const linked = new Set(graph.edges.filter((e) => e.from === task.id).map((e) => e.to));
-    const date = graph.nodes.find((n) => linked.has(n.id) && n.kind === 'date')?.label || parseDateFromText(task.source, todayStr) || '';
-    const time = graph.nodes.find((n) => linked.has(n.id) && n.kind === 'time')?.label || parseTimeFromText(task.source);
-    let confidence = 0.55;
-    if (date) confidence += 0.2;
-    if (time) confidence += 0.15;
-    if (isBookingIntent(task.source) || isTaskRelated(task.source)) confidence += 0.1;
-    return { title: task.label, dueDate: date, dueTime: time, description: `From document: ${task.source}`.slice(0, 220), confidence: Math.min(0.99, confidence), source: task.source };
-  });
+function formatReadableList(tasks: SampleTask[], choice: 'active' | 'completed' | 'all'): string {
+  const label = choice === 'all' ? 'All' : choice === 'active' ? 'Active' : 'Completed';
+  return [
+    `${label} tasks (${tasks.length})`,
+    ...tasks.map(
+      (task, index) =>
+        `${index + 1}. ${task.title} — ${task.state}${task.dueDate ? ` | ${task.dueDate}` : ''}${task.dueTime ? ` ${task.dueTime}` : ''}`,
+    ),
+    ...(tasks.length ? ['Say "edit task 1" to open its details.'] : []),
+  ].join('\n');
 }
 
-function retrieveGraphAnswer(graph: DocGraph, question: string, todayStr: string): string {
-  const q = question.toLowerCase();
-  const words = q.split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !['what','when','which','task','tasks','document','from','the','and','for','with','this','that'].includes(w));
-  const scored = graph.nodes
-    .filter((n) => n.kind === 'sentence' || n.kind === 'task')
-    .map((n) => {
-      const hay = n.source.toLowerCase();
-      const score = words.reduce((acc, w) => acc + (hay.includes(w) ? 1 : 0), 0) + (isTaskRelated(hay) ? 0.25 : 0);
-      return { node: n, score };
-    })
-    .filter((x) => x.score > 0)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 3);
-
-  if (scored.length === 0) {
-    const drafts = graphToDrafts(graph, todayStr);
-    if (drafts.length === 0) return `I read "${graph.name}", but I couldn't find task/booking items. Ask me to "book ..." with a date/time, or upload a document that contains tasks.`;
-    return `I found ${drafts.length} task/booking item(s) in "${graph.name}". Top one: "${drafts[0].title}"${drafts[0].dueDate ? ` on ${drafts[0].dueDate}` : ''}${drafts[0].dueTime ? ` at ${drafts[0].dueTime}` : ''}. Say "book it" to add it.`;
+function readSpeechResults(event: SpeechRecognitionEventLike): { finals: string; interims: string } {
+  let finals = '';
+  let interims = '';
+  for (let i = 0; i < event.results.length; i += 1) {
+    const res = event.results[i];
+    const piece = res?.[0]?.transcript || '';
+    if (!piece) continue;
+    if (res?.isFinal) finals += `${piece} `;
+    else interims += `${piece} `;
   }
-
-  const lines = scored.map((s, i) => `${i + 1}. ${s.node.source}`);
-  return `From "${graph.name}" (graph-matched):\n${lines.join('\n')}\n\nIf you want, say "book task 1" (or give a task name/date/time) and I'll add it.`;
-}
-function makeTaskFromDraft(draft: BookingDraft): SampleTask {
-  const now = new Date().toISOString();
-  return { id: uid('task'), title: draft.title, description: draft.description, dueDate: draft.dueDate, dueTime: draft.dueTime, priority: 'medium', state: 'active', category: 'personal', createdAt: now };
+  return {
+    finals: normalizeSpace(finals),
+    interims: normalizeSpace(interims),
+  };
 }
 
-function summarizeTasks(tasks: SampleTask[], todayStr: string): string {
-  const active = tasks.filter((t) => t.state === 'active' && !t.isArchived);
-  const today = active.filter((t) => t.dueDate === todayStr);
-  const overdue = active.filter((t) => t.dueDate < todayStr);
-  const upcoming = active.filter((t) => t.dueDate > todayStr).slice(0, 5);
-  const lines = [
-    `Active tasks: ${active.length}.`,
-    `Due today (${todayStr}): ${today.length}${today.length ? ` - ${today.slice(0, 3).map((t) => t.title).join('; ')}` : ''}.`,
-    `Overdue: ${overdue.length}${overdue.length ? ` - ${overdue.slice(0, 3).map((t) => t.title).join('; ')}` : ''}.`,
-  ];
-  if (upcoming.length) lines.push(`Upcoming next: ${upcoming.map((t) => `${t.title} (${t.dueDate}${t.dueTime ? ` ${t.dueTime}` : ''})`).join('; ')}.`);
-  return lines.join('\n');
-}
-
-function detectBookingDraft(text: string, todayStr: string, graph: DocGraph | null): BookingDraft | null {
-  const lower = text.toLowerCase();
-  const date = parseDateFromText(text, todayStr);
-  const time = parseTimeFromText(text);
-  const explicit = isBookingIntent(lower) || /^(book|schedule|add|create|remind)\b/i.test(text.trim());
-  const bookIndex = lower.match(/\bbook\s+(task\s+)?(\d+)\b/);
-  if (bookIndex && graph) {
-    const idx = Number(bookIndex[2]) - 1;
-    const ds = graphToDrafts(graph, todayStr);
-    if (ds[idx]) return { ...ds[idx], confidence: 0.99 };
-  }
-  if (!explicit && !date && !time) return null;
-  if (!explicit && graph) {
-    const ds = graphToDrafts(graph, todayStr);
-    const match = ds.find((d) => (date ? d.dueDate === date : true) && (time ? d.dueTime === time : true));
-    if (match) return match;
-  }
-  if (!explicit) return null;
-  const title = extractTitle(text);
-  if (!title || title.length < 2) return null;
-  return { title, dueDate: date || todayStr, dueTime: time, description: graph ? `Booked via Converse using document context: ${graph.name}` : 'Booked via Converse', confidence: 0.7 + (date ? 0.15 : 0) + (time ? 0.1 : 0), source: text };
-}
-export const ConverseView: React.FC<ConverseViewProps> = ({ tasks, dashboardTasks = tasks, onEditTask, onCreateTask, isPreview = false }) => {
+export const ConverseView: React.FC<ConverseViewProps> = ({
+  tasks,
+  dashboardTasks = tasks,
+  calendarEvents = [],
+  onEditTask,
+  onToggleTask,
+  onCreateTask,
+  isPreview = false,
+  selectedAgentId,
+  onSelectAgent,
+}) => {
   const todayStr = getTodayDateString();
-  const [messages, setMessages] = useState<ChatMessage[]>([{ id: uid('m'), role: 'assistant', createdAt: new Date().toISOString(), text: "I'm Converse. I can help with task and task-booking only. You can type, use voice, or upload a document (PDF/.txt/.md/.csv) and I'll extract booking items using an in-browser graph." }]);
+  const [messages, setMessages] = useState<ChatMessage[]>([
+    {
+      id: uid('m'),
+      role: 'assistant',
+      sender: 'Converse',
+      createdAt: new Date().toISOString(),
+      text: "Hi! I'm Converse — your friendly planning assistant. Ask me about any date or month, figure out what to do next, add a task, or start a voice chat with Aarav or Ananya.",
+      quickReplies: ['What should I do now?', 'What tasks do I have tomorrow?', 'Add a task'],
+    },
+  ]);
   const [input, setInput] = useState('');
   const [listening, setListening] = useState(false);
-  const [speakingEnabled, setSpeakingEnabled] = useState(false);
-  const [graph, setGraph] = useState<DocGraph | null>(null);
-  const [pendingDraft, setPendingDraft] = useState<BookingDraft | null>(null);
-  const [pendingSlot, setPendingSlot] = useState<{ dueDate?: string; dueTime?: string; title?: string } | null>(null);
-  const listRef = useRef<HTMLDivElement>(null);
-  const recognitionRef = useRef<any>(null);
-  const answerRef = useRef<(text: string) => void>(() => {});
-  const speakingRef = useRef(false);
-  const voiceBufferRef = useRef('');
-  const voiceTimerRef = useRef<number | null>(null);
-  useEffect(() => { speakingRef.current = speakingEnabled; }, [speakingEnabled]);
-  const drafts = useMemo(() => (graph ? graphToDrafts(graph, todayStr) : []), [graph, todayStr]);
-
-  useEffect(() => { listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' }); }, [messages]);
-  useEffect(() => () => { clearVoiceTimer(); try { recognitionRef.current?.stop?.(); } catch { /* ignore */ } }, []);
-
-  const speak = (text: string) => {
-    if (!speakingRef.current) return;
-    const synth = (window as any).speechSynthesis;
-    if (!synth || typeof synth.speak !== 'function') return;
-    synth.cancel();
-    const utter = new SpeechSynthesisUtterance(text.slice(0, 500));
-    synth.speak(utter);
+  const [speaking, setSpeaking] = useState(false);
+  const [voiceMode, setVoiceMode] = useState(false);
+  const [dictating, setDictating] = useState(false);
+  const [dictationWarning, setDictationWarning] = useState<string | null>(null);
+  const [internalAgentId, setInternalAgentId] = useState<AgentId>(selectedAgentId ?? 'aarav');
+  const agentId = selectedAgentId ?? internalAgentId;
+  const setAgentId = (nextId: AgentId) => {
+    setInternalAgentId(nextId);
+    onSelectAgent?.(nextId);
   };
-
-  const push = (role: Role, text: string, liveTaskList = false) => {
-    setMessages((prev) => [...prev, { id: uid('m'), role, text, liveTaskList, createdAt: new Date().toISOString() }]);
-    if (role === 'assistant') speak(text);
-  };
-
+  const [englishLocale, setEnglishLocale] = useState<EnglishLocale>(() => getDefaultEnglishLocale());
+  const [companionMenuOpen, setCompanionMenuOpen] = useState(false);
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [uploadedFile, setUploadedFile] = useState<UploadedFileInfo | null>(null);
+  const [dialogState, setDialogState] = useState<DialogState>(EMPTY_DIALOG_STATE);
   const [offeredAll, setOfferedAll] = useState(false);
-  const saving = useRef(false);
-  const handleCreate = async (selection: BookingDraft[]) => {
-    if (saving.current) return;
-    saving.current = true;
-    setPendingDraft(null);
-    setPendingSlot(null);
-    setOfferedAll(false);
-    const key = (t: Pick<SampleTask, 'title' | 'dueDate' | 'dueTime'>) =>
-      JSON.stringify([normalizeSpace(t.title).toLowerCase(), t.dueDate, t.dueTime || '']);
-    const existing = new Set(tasks.map(key));
-    let added = 0;
-    let duplicates = 0;
-    let incomplete = 0;
-    let failed = 0;
-    try {
-      for (const draft of selection) {
-        if (!draft.dueDate || !draft.dueTime) { incomplete++; continue; }
-        if (existing.has(key(draft))) { duplicates++; continue; }
-        try {
-          await onCreateTask(makeTaskFromDraft(draft));
-          existing.add(key(draft));
-          added++;
-        } catch { failed++; }
-      }
-      const result = [added === 1 && selection.length === 1 ? `Booked "${selection[0].title}".` : `Booked ${added} tasks.`];
-      if (duplicates) result.push(`${duplicates} already scheduled.`);
-      if (incomplete) result.push(`${incomplete} need a date or time. Choose one to fill in the details.`);
-      if (failed) result.push(`${failed} could not be saved. You can retry.`);
-      push('assistant', result.join(' '));
-    } finally { saving.current = false; }
+  const [scope, setScope] = useState<'active' | 'completed' | 'all' | null>(null);
+  const [choosingScope, setChoosingScope] = useState(false);
+  const [lastShownTasks, setLastShownTasks] = useState<SampleTask[] | null>(null);
+
+  const listRef = useRef<HTMLDivElement>(null);
+  const companionMenuRef = useRef<HTMLDivElement>(null);
+  const savingRef = useRef(false);
+
+  // Live voice companion refs
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const voiceCommittedRef = useRef('');
+  const voiceFinalRef = useRef('');
+  const voiceInterimRef = useRef('');
+  const voiceRestartTimerRef = useRef<number | null>(null);
+  const voiceTimerRef = useRef<number | null>(null);
+  const greetingTimerRef = useRef<number | null>(null);
+  const speechFallbackRef = useRef<number | null>(null);
+  const voiceSessionRef = useRef<AgentId | null>(null);
+  const speakingNowRef = useRef(false);
+  const speechTokenRef = useRef(0);
+  const startVoiceRef = useRef<() => void>(() => {});
+
+  // Direct voice-to-text dictation refs (no MediaRecorder, no mic contention)
+  const dictationRecogRef = useRef<SpeechRecognitionLike | null>(null);
+  const dictationActiveRef = useRef(false);
+  const dictationBaseInputRef = useRef('');
+  const dictationCommittedRef = useRef('');
+  const dictationFinalRef = useRef('');
+  const dictationInterimRef = useRef('');
+  const dictationRestartTimerRef = useRef<number | null>(null);
+
+  const answerRef = useRef<(text: string) => void>(() => {});
+  const agentRef = useRef<VoiceAgent>(VOICE_AGENTS[0]);
+  const localeRef = useRef<EnglishLocale>(englishLocale);
+  const voicesRef = useRef<SpeechSynthesisVoice[]>([]);
+
+  const activeAgent = useMemo(
+    () => VOICE_AGENTS.find((a) => a.id === agentId) ?? VOICE_AGENTS[0],
+    [agentId],
+  );
+  const activePersona: AssistantPersonaName = voiceMode ? activeAgent.name : 'Converse';
+
+  useEffect(() => {
+    agentRef.current = activeAgent;
+  }, [activeAgent]);
+  useEffect(() => {
+    localeRef.current = englishLocale;
+  }, [englishLocale]);
+  useEffect(() => {
+    voicesRef.current = voices;
+  }, [voices]);
+
+  useEffect(() => {
+    const synth = window.speechSynthesis;
+    if (!synth || typeof synth.getVoices !== 'function') return;
+    const load = () => setVoices(synth.getVoices() || []);
+    load();
+    synth.addEventListener?.('voiceschanged', load);
+    return () => synth.removeEventListener?.('voiceschanged', load);
+  }, []);
+
+  useEffect(() => {
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' });
+  }, [messages]);
+
+  const clearVoiceTimer = () => {
+    if (voiceTimerRef.current !== null) {
+      window.clearTimeout(voiceTimerRef.current);
+      voiceTimerRef.current = null;
+    }
   };
 
-  type ListScope = 'active' | 'completed' | 'all';
-  const [scope, setScope] = useState<ListScope | null>(null);
-  const [lastShownTasks, setLastShownTasks] = useState<SampleTask[] | null>(null);
-  const [choosingScope, setChoosingScope] = useState(false);
-  const listFor = (choice: ListScope) => dashboardTasks.filter(task =>
-    !task.isArchived && (choice === 'all' || task.state === choice)
-  ).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
-  const formatList = (choice: ListScope) => {
-    const items = listFor(choice);
-    return [`${choice === 'all' ? 'All' : choice === 'active' ? 'Active' : 'Completed'} tasks (${items.length})`,
-      ...items.map((task, index) => `${index + 1}. ${task.title} - ${task.state} | ${task.dueDate} ${task.dueTime || ''}`.trim()),
-      ...(items.length ? ['Say "edit task 1" to open its details.'] : [])].join('\n');
+  const clearVoiceRestartTimer = () => {
+    if (voiceRestartTimerRef.current !== null) {
+      window.clearTimeout(voiceRestartTimerRef.current);
+      voiceRestartTimerRef.current = null;
+    }
   };
-  const liveList = formatList(scope || 'active');
-  const showList = (choice: ListScope) => {
-    setMessages(previous => previous.map(message => message.liveTaskList
-      ? { ...message, text: liveList, liveTaskList: false } : message));
+
+  const clearDictationRestartTimer = () => {
+    if (dictationRestartTimerRef.current !== null) {
+      window.clearTimeout(dictationRestartTimerRef.current);
+      dictationRestartTimerRef.current = null;
+    }
+  };
+
+  const clearGreetingTimer = () => {
+    if (greetingTimerRef.current !== null) {
+      window.clearTimeout(greetingTimerRef.current);
+      greetingTimerRef.current = null;
+    }
+  };
+
+  const stopRecognition = () => {
+    clearVoiceRestartTimer();
+    try {
+      recognitionRef.current?.stop();
+    } catch {
+      // Ignore stop errors when recognition already ended.
+    }
+  };
+
+  const getCombinedVoiceTranscript = () => {
+    const withFinal = mergeTranscriptOverlap(voiceCommittedRef.current, voiceFinalRef.current);
+    return normalizeSpace(mergeTranscriptOverlap(withFinal, voiceInterimRef.current));
+  };
+
+  const getCombinedDictationTranscript = () => {
+    const withFinal = mergeTranscriptOverlap(dictationCommittedRef.current, dictationFinalRef.current);
+    return normalizeSpace(mergeTranscriptOverlap(withFinal, dictationInterimRef.current));
+  };
+
+  const buildDictationInputValue = () => {
+    const spoken = refineEnglishTranscript(getCombinedDictationTranscript());
+    const base = dictationBaseInputRef.current.trim();
+    if (!spoken) return dictationBaseInputRef.current;
+    return base ? `${base} ${spoken}` : spoken;
+  };
+
+  const stopDictation = () => {
+    dictationActiveRef.current = false;
+    clearDictationRestartTimer();
+    const rec = dictationRecogRef.current;
+    dictationRecogRef.current = null;
+    if (rec) {
+      try {
+        rec.stop();
+      } catch {
+        // Ignore stop errors when recognition already ended.
+      }
+    }
+    setDictating(false);
+    setDictationWarning(null);
+  };
+
+  const cancelDictation = () => {
+    const original = dictationBaseInputRef.current;
+    stopDictation();
+    dictationCommittedRef.current = '';
+    dictationFinalRef.current = '';
+    dictationInterimRef.current = '';
+    setInput(original);
+  };
+
+  useEffect(
+    () => () => {
+      voiceSessionRef.current = null;
+      speechTokenRef.current += 1;
+      clearVoiceTimer();
+      clearVoiceRestartTimer();
+      clearDictationRestartTimer();
+      clearGreetingTimer();
+      if (speechFallbackRef.current !== null) window.clearTimeout(speechFallbackRef.current);
+      stopRecognition();
+      dictationActiveRef.current = false;
+      try {
+        dictationRecogRef.current?.stop();
+      } catch {
+        // Ignore cleanup errors.
+      }
+      try {
+        window.speechSynthesis?.cancel();
+      } catch {
+        // Ignore cleanup errors.
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!dictating) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        cancelDictation();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
+  useEffect(() => {
+    if (!companionMenuOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (companionMenuRef.current && !companionMenuRef.current.contains(event.target as Node)) {
+        setCompanionMenuOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setCompanionMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [companionMenuOpen]);
+
+  const speakText = (text: string) => {
+    if (!voiceSessionRef.current) return;
+    const synth = window.speechSynthesis;
+    if (!synth || typeof synth.speak !== 'function') return;
+
+    const agent = agentRef.current;
+    const token = ++speechTokenRef.current;
+    if (speechFallbackRef.current !== null) window.clearTimeout(speechFallbackRef.current);
+    stopRecognition();
+    setListening(false);
+    speakingNowRef.current = true;
+    setSpeaking(true);
+    synth.cancel();
+
+    const finish = () => {
+      if (token !== speechTokenRef.current) return;
+      speakingNowRef.current = false;
+      setSpeaking(false);
+      if (speechFallbackRef.current !== null) {
+        window.clearTimeout(speechFallbackRef.current);
+        speechFallbackRef.current = null;
+      }
+      if (voiceSessionRef.current) {
+        window.setTimeout(() => {
+          if (voiceSessionRef.current && !speakingNowRef.current) startVoiceRef.current();
+        }, 220);
+      }
+    };
+
+    const spokenText = formatForSpeech(text);
+    const utter = new SpeechSynthesisUtterance(spokenText);
+    const chosenVoice = pickVoice(agent, voicesRef.current, localeRef.current);
+    if (chosenVoice) {
+      utter.voice = chosenVoice;
+      utter.lang = chosenVoice.lang;
+    } else {
+      utter.lang = localeRef.current;
+    }
+    utter.pitch = agent.pitch;
+    utter.rate = agent.rate;
+    utter.onend = finish;
+    utter.onerror = finish;
+    speechFallbackRef.current = window.setTimeout(finish, Math.max(4000, spokenText.length * 95));
+    try {
+      synth.speak(utter);
+    } catch {
+      finish();
+    }
+  };
+
+  const push = (
+    role: Role,
+    text: string,
+    options?: {
+      liveTaskList?: boolean;
+      quickReplies?: string[];
+      sender?: string;
+    },
+  ) => {
+    const sender =
+      options?.sender ??
+      (role === 'user' ? 'You' : voiceSessionRef.current ? agentRef.current.name : 'Converse');
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: uid('m'),
+        role,
+        sender,
+        text,
+        liveTaskList: options?.liveTaskList,
+        quickReplies: options?.quickReplies,
+        createdAt: new Date().toISOString(),
+      },
+    ]);
+    if (role === 'assistant') speakText(text);
+  };
+
+  const listFor = (choice: 'active' | 'completed' | 'all') =>
+    dashboardTasks
+      .filter((task) => !task.isArchived && (choice === 'all' || task.state === choice))
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+
+  const liveListText = formatReadableList(listFor(scope || 'active'), scope || 'active');
+
+  const showList = (choice: 'active' | 'completed' | 'all') => {
+    setMessages((prev) =>
+      prev.map((m) => (m.liveTaskList ? { ...m, text: liveListText, liveTaskList: false } : m)),
+    );
     setScope(choice);
     setLastShownTasks(null);
     setChoosingScope(false);
-    push('assistant', formatList(choice), true);
+    push('assistant', formatReadableList(listFor(choice), choice), { liveTaskList: true });
   };
 
-  const answer = (raw: string) => {
+  const saveDrafts = async (selection: TaskBookingDraft[]) => {
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setDialogState((prev) => ({ ...prev, pendingDraft: null, partialSlot: null, pendingOptions: [] }));
+    setOfferedAll(false);
+
+    const workingTasks: SampleTask[] = [...tasks];
+    let added = 0;
+    let incomplete = 0;
+    let failed = 0;
+    const duplicateNotes: string[] = [];
+    const conflictNotes: string[] = [];
+    let retryDraft: TaskBookingDraft | null = null;
+    let retrySuggestedTime: string | null = null;
+
+    try {
+      for (const draft of selection) {
+        if (!draft.dueDate) {
+          incomplete += 1;
+          continue;
+        }
+        const conflict = checkTaskCreationConflict(draft, workingTasks);
+        if (conflict) {
+          const existing = conflict.existingTask;
+          const when = existing.dueTime ? `${existing.dueDate} at ${existing.dueTime}` : existing.dueDate;
+          if (conflict.kind === 'duplicate') {
+            duplicateNotes.push(`"${existing.title}" is already scheduled for ${when} (same title, day, and time).`);
+          } else {
+            const suggested = draft.dueTime
+              ? findNextOpenSlotOnDate(draft.dueDate, draft.dueTime, workingTasks)
+              : null;
+            if (suggested && selection.length === 1) {
+              retryDraft = { ...draft, dueTime: suggested };
+              retrySuggestedTime = suggested;
+              conflictNotes.push(
+                `"${existing.title}" is already using ${when}. No two tasks can share the same time — would you like "${draft.title}" at ${suggested} instead?`,
+              );
+            } else {
+              conflictNotes.push(
+                `"${existing.title}" is already using ${when}. Please pick a different time for "${draft.title}".`,
+              );
+            }
+          }
+          continue;
+        }
+        try {
+          const created = makeTaskFromDraft(draft);
+          await onCreateTask(created);
+          workingTasks.push(created);
+          added += 1;
+        } catch {
+          failed += 1;
+        }
+      }
+
+      const parts: string[] = [];
+      if (added === 1 && selection.length === 1) {
+        parts.push(`All set — I saved "${selection[0].title}".`);
+      } else if (added > 0) {
+        parts.push(`All set — I saved ${added} ${added === 1 ? 'task' : 'tasks'}.`);
+      }
+      if (duplicateNotes.length > 0) parts.push(...duplicateNotes);
+      if (conflictNotes.length > 0) parts.push(...conflictNotes);
+      if (incomplete > 0) parts.push(`${incomplete} still needed a day before saving.`);
+      if (failed > 0) parts.push(`${failed} could not be saved — please try again.`);
+
+      if (retryDraft && retrySuggestedTime) {
+        setDialogState((prev) => ({ ...prev, pendingDraft: retryDraft }));
+        push('assistant', parts.join(' '), { quickReplies: ['Confirm', 'Cancel'] });
+      } else {
+        push('assistant', parts.join(' ') || 'Nothing new was added.');
+      }
+    } finally {
+      savingRef.current = false;
+    }
+  };
+
+  const fileItemToDraft = (item: UploadedTaskItem): TaskBookingDraft => ({
+    title: item.title,
+    dueDate: item.dueDate || todayStr,
+    dueTime: item.dueTime,
+    priority: 'medium',
+    description: `From ${uploadedFile?.name || 'uploaded file'}`,
+    source: 'file',
+  });
+
+  const handleAnswer = (raw: string) => {
     const text = normalizeSpace(raw);
     if (!text) return;
     push('user', text);
     const lower = text.toLowerCase();
-    const yes = /^(yes|yep|sure|confirm|ok|okay|book it|do it)\b/i.test(lower);
-    const no = /^(no|cancel|stop|dont|don't)\b/i.test(lower);
-    const edit = lower.match(/^edit\s+(?:(?:task|s\.?\s*no\.?)\s*)?#?(\d+)[.!]?$/);
-    if (edit) {
+
+    if (choosingScope) {
+      if (/\b(both|all|everything|including completed)\b/.test(lower)) {
+        showList('all');
+        return;
+      }
+      if (/\b(completed|finished|done)\b/.test(lower)) {
+        showList('completed');
+        return;
+      }
+      if (/^(yes|yeah|yep|active|pending|sure|ok|okay)\b/.test(lower)) {
+        showList('active');
+        return;
+      }
+      if (/^(no|cancel|stop)\b/.test(lower)) {
+        setChoosingScope(false);
+        push('assistant', 'No problem — cancelled that.');
+        return;
+      }
+      setChoosingScope(false);
+    }
+
+    if (offeredAll) {
+      if (/^(yes|yeah|yep|sure|confirm|ok|okay|add all|book all)\b/.test(lower)) {
+        if (uploadedFile && uploadedFile.items.length > 0) {
+          void saveDrafts(uploadedFile.items.filter((i) => i.dueDate && i.dueTime).map(fileItemToDraft));
+        }
+        return;
+      }
+      if (/^(no|nope|cancel|skip|stop)\b/.test(lower)) {
+        setOfferedAll(false);
+        push('assistant', 'Okay, nothing was added from your file.');
+        return;
+      }
+      setOfferedAll(false);
+    }
+
+    const now = new Date();
+    const nowMinutes = now.getHours() * 60 + now.getMinutes();
+    const result = planConverseTurn(text, dialogState, {
+      todayStr,
+      nowMinutes,
+      persona: voiceSessionRef.current ? agentRef.current.name : 'Converse',
+      isVoiceMode: Boolean(voiceSessionRef.current),
+      tasks,
+      calendarEvents,
+      hasUploadedFile: Boolean(uploadedFile),
+    });
+
+    if (result.handled) {
+      setDialogState(result.state);
+      if (result.actions && result.actions.length > 0) {
+        for (const action of result.actions) {
+          if (action.type === 'create_task' && action.draft) {
+            void saveDrafts([action.draft]);
+          } else if (action.type === 'complete_task' && action.task) {
+            onToggleTask?.(action.task);
+          }
+        }
+      }
+      if (result.reply) {
+        push('assistant', result.reply, { quickReplies: result.quickReplies });
+      }
+      return;
+    }
+
+    if (result.delegateTo === 'edit_index') {
       const sourceList = lastShownTasks ?? (scope ? listFor(scope) : []);
-      const item = sourceList[Number(edit[1]) - 1];
-      if (!item) push('assistant', 'Choose a number from the latest workspace task list. Say "show all tasks" to see it.');
-      else { onEditTask?.(item); push('assistant', `Opened "${item.title}". Choose Edit to make changes.`); }
+      const idx = result.targetIndex ?? -1;
+      const item = sourceList[idx];
+      if (!item) {
+        push('assistant', 'Please pick a number from your latest task list. Say "show all tasks" first if you need to see them.');
+      } else {
+        onEditTask?.(item);
+        push('assistant', `Opened "${item.title}" so you can edit it comfortably.`);
+      }
       return;
     }
-    const parsedQuery = !isBookingIntent(lower) ? parseTaskQuery(text, todayStr) : null;
-    if (parsedQuery && !pendingSlot && !pendingDraft && !offeredAll && !choosingScope) {
-      const isDocQuery = Boolean(graph && /\b(document|file|from doc|from file|extract)\b/.test(lower));
-      if (!isDocQuery) {
-        const result = answerTaskQuery(dashboardTasks, text, todayStr);
-        if (result) {
-          setLastShownTasks(result.tasks);
-          push('assistant', result.text);
+
+    if (result.delegateTo === 'book_index') {
+      const idx = result.targetIndex ?? -1;
+      const item = uploadedFile?.items[idx];
+      if (!item) {
+        push('assistant', 'Please choose a task number from your uploaded file list.');
+        return;
+      }
+      if (item.dueDate && item.dueTime) {
+        const draft = fileItemToDraft(item);
+        setDialogState((prev) => ({ ...prev, pendingDraft: draft }));
+        push(
+          'assistant',
+          `Ready to save "${draft.title}" for ${draft.dueDate} at ${draft.dueTime}. Confirm whenever you are ready.`,
+          { quickReplies: ['Confirm', 'Cancel'] },
+        );
+      } else {
+        setDialogState((prev) => ({
+          ...prev,
+          partialSlot: { title: item.title, dueDate: item.dueDate || undefined, dueTime: item.dueTime },
+        }));
+        push(
+          'assistant',
+          `I have "${item.title}" from your file — could you share the ${!item.dueDate ? 'day' : ''}${!item.dueDate && !item.dueTime ? ' and ' : ''}${!item.dueTime ? 'time' : ''}?`,
+          { quickReplies: ['Keep it unscheduled', 'Cancel'] },
+        );
+      }
+      return;
+    }
+
+    if (result.delegateTo === 'book_all') {
+      if (!uploadedFile || uploadedFile.items.length === 0) {
+        push('assistant', 'Please upload a PDF or text file with tasks first.');
+        return;
+      }
+      void saveDrafts(uploadedFile.items.filter((i) => i.dueDate && i.dueTime).map(fileItemToDraft));
+      return;
+    }
+
+    if (result.delegateTo === 'date_query') {
+      const query = parseTaskQuery(text, todayStr);
+      if (query) {
+        const answer = answerTaskQuery(dashboardTasks, text, todayStr);
+        if (answer) {
+          setLastShownTasks(answer.tasks);
+          push('assistant', answer.text);
+          return;
+        }
+      }
+      const fallback = parseTaskQuery('today', todayStr);
+      if (fallback) {
+        const answer = answerTaskQuery(dashboardTasks, 'today', todayStr);
+        if (answer) {
+          setLastShownTasks(answer.tasks);
+          push('assistant', answer.text);
           return;
         }
       }
     }
-    const listQuery = /\btasks?\b/.test(lower) && /\b(show|list|all|every|how many|count|total)\b/.test(lower)
-      && !/\b(book|schedule|create|document|file|today|tomorrow|tommorow|tmrw|yesterday|overdue|upcoming|archived|week|month|year|back|ago)\b/.test(lower)
-      && !parsedQuery;
-    if (listQuery || choosingScope) {
-      const active = /\b(active|pending)\b/.test(lower);
-      const completed = /\b(completed|finished)\b/.test(lower);
-      if (listQuery) { setOfferedAll(false); setPendingDraft(null); setPendingSlot(null); }
-      if ((active && completed) || /\b(both|including completed)\b/.test(lower) || (choosingScope && /^(no|all|everything)\b/.test(lower))) showList('all');
-      else if (active || (choosingScope && yes)) showList('active');
-      else if (completed) showList('completed');
-      else if (listQuery && scope) showList(scope);
-      else if (listQuery) { setChoosingScope(true); push('assistant', 'Do you mean active tasks only? Say "yes" for active, "completed" for completed tasks, or "both" for all non-archived tasks.'); }
-      else if (/^(cancel|stop)$/.test(lower)) { setChoosingScope(false); push('assistant', 'Cancelled.'); }
-      else { setChoosingScope(false); }
-      if (listQuery || active || completed || yes || /^(no|both|all|everything|cancel|stop)\b/.test(lower)) return;
-    }
-    const bookAll = /^(?:(?:yes|ok|okay)[, ]+)?(?:please\s+)?(?:book|schedule|add)\s+(?:them\s+)?all(?:\s+(?:of (?:them|these)|(?:the )?tasks))?[.!]?$/i.test(lower);
-    const confirmAll = offeredAll && /^(yes|yep|sure|confirm|ok|okay|do it)(?:[, ]+all(?: of them)?)?[.!]?$/i.test(lower);
-    if (bookAll || confirmAll) {
-      if (!drafts.length) push('assistant', 'Upload a task document first.');
-      else void handleCreate(drafts);
-      return;
-    }
-    if (offeredAll && no) { setOfferedAll(false); push('assistant', 'Okay, nothing booked.'); return; }
-    if (offeredAll && isBookingIntent(lower)) setOfferedAll(false);
-    const numbered = lower.match(/^book\s+(?:task\s+)?(\d+)[.!]?$/);
-    if (numbered && !drafts[Number(numbered[1]) - 1]) {
-      push('assistant', 'Choose a task number from the document list.');
-      return;
-    }
-    if (pendingDraft && yes) { void handleCreate([pendingDraft]); return; }
-    if (pendingDraft && no) { setPendingDraft(null); push('assistant', 'Okay, cancelled that booking draft.'); return; }
 
-    if (pendingSlot) {
-      if (no) { setPendingSlot(null); push('assistant', 'Okay, cancelled that booking.'); return; }
-      const newIntent = isBookingIntent(lower) || /^(book|schedule|add|create|remind)\b/i.test(text.trim());
-      if (!newIntent) {
-        const slotDate = parseDateFromText(text, todayStr) || pendingSlot.dueDate;
-        const slotTime = parseTimeFromText(text) || pendingSlot.dueTime;
-        const title = pendingSlot.title || extractTitle(text) || normalizeSpace(text).slice(0, 80);
-        const missingNow: string[] = [];
-        if (!title || title.length < 3) missingNow.push('task/topic');
-        if (!slotDate) missingNow.push('date (e.g. tomorrow or 2026-12-24)');
-        if (!slotTime) missingNow.push('time (e.g. 10:15 AM)');
-        if (missingNow.length > 0) {
-          setPendingSlot({ dueDate: slotDate, dueTime: slotTime, title: title && title.length >= 3 ? title : pendingSlot.title });
-          const have = [title && title.length >= 3 ? `topic: "${title}"` : null, slotDate ? `date: ${slotDate}` : null, slotTime ? `time: ${slotTime}` : null].filter(Boolean);
-          push('assistant', `I still need: ${missingNow.join(', ')}.${have.length ? `\nI got: ${have.join(', ')}.` : ''}\nPlease reply with the missing details.`);
-          return;
-        }
-        const draft: BookingDraft = { title, dueDate: slotDate || todayStr, dueTime: slotTime, description: 'Booked via Converse', confidence: 0.9, source: text };
-        setPendingSlot(null);
-        setPendingDraft(draft);
-        push('assistant', `I can book this task:\n- Title: ${draft.title}\n- Due: ${draft.dueDate}${draft.dueTime ? ` ${draft.dueTime}` : ''}\n- Source: your message\n\nReply "yes" to confirm, or "no" to cancel.`);
-        return;
+    if (result.delegateTo === 'list_tasks') {
+      if (/\b(both|all|every)\b/.test(lower) && /\b(active|pending)\b/.test(lower) && /\b(completed|finished)\b/.test(lower)) {
+        showList('all');
+      } else if (/\b(active|pending)\b/.test(lower)) {
+        showList('active');
+      } else if (/\b(completed|finished)\b/.test(lower)) {
+        showList('completed');
+      } else if (scope) {
+        showList(scope);
+      } else {
+        setChoosingScope(true);
+        push('assistant', 'Would you like active tasks only, completed tasks, or both?', {
+          quickReplies: ['Active', 'Completed', 'Both'],
+        });
       }
-      setPendingSlot(null);
+      return;
     }
 
-    if (parsedQuery && !isBookingIntent(lower)) {
-      const result = answerTaskQuery(dashboardTasks, text, todayStr);
-      if (result) {
-        setLastShownTasks(result.tasks);
-        push('assistant', result.text);
-        return;
-      }
-    }
-    if (/\btasks?\b/i.test(text) && !/\b(document|file|today|tomorrow|tommorow|tmrw|yesterday|overdue|upcoming|completed|pending|archived|week|month|year|back|ago)\b/i.test(text)
-        && !parsedQuery && !isBookingIntent(text) && /\b(all|every|list|show|many|count|total|what|which)\b/i.test(text)) {
-      if (scope) showList(scope);
-      else { setChoosingScope(true); push('assistant', 'Active tasks only? Reply yes, completed, or both.'); }
+    if (result.delegateTo === 'doc_question' && uploadedFile) {
+      push('assistant', answerFromFile(uploadedFile, text));
       return;
     }
-    if (!isTaskRelated(text) && !pendingSlot) {
-      push('assistant', 'I can help with tasks and task booking only. Try: "show my today tasks", "book a task to call mom tomorrow at 5pm", or upload a task document.');
-      return;
-    }
-    if (/\b(show|list|what|which|summary|today|tomorrow|upcoming|overdue|pending|completed?)\b/i.test(lower) && !isBookingIntent(lower)) {
-      push('assistant', summarizeTasks(tasks, todayStr));
-      return;
-    }
-    if (graph && (lower.includes('document') || lower.includes('from file') || lower.includes('from doc') || lower.includes('what did') || lower.includes('extract'))) {
-      push('assistant', retrieveGraphAnswer(graph, text, todayStr));
-      return;
-    }
-    const draft = detectBookingDraft(text, todayStr, graph);
-    if (draft) {
-      const explicitDate = draft.source === text ? parseDateFromText(text, todayStr) : draft.dueDate;
-      const explicitTime = draft.source === text ? parseTimeFromText(text) : draft.dueTime;
-      const missing: string[] = [];
-      if (!draft.title || draft.title.trim().length < 3) missing.push('task/topic');
-      if (!explicitDate) missing.push('date (e.g. tomorrow or 2026-12-24)');
-      if (!explicitTime) missing.push('time (e.g. 10:15 AM)');
-      if (missing.length > 0) {
-        setPendingSlot({ dueDate: explicitDate, dueTime: explicitTime, title: draft.title || undefined });
-        const have = [
-          draft.title ? `topic: "${draft.title}"` : null,
-          explicitDate ? `date: ${explicitDate}` : null,
-          explicitTime ? `time: ${explicitTime}` : null,
-        ].filter(Boolean);
-        push('assistant', `I can help book that, but I still need: ${missing.join(', ')}.${have.length ? `\nI got: ${have.join(', ')}.` : ''}\nPlease reply with the missing details.`);
-        return;
-      }
-      setPendingSlot(null);
-      setPendingDraft(draft);
-      push('assistant', `I can book this task:\n- Title: ${draft.title}\n- Due: ${draft.dueDate}${draft.dueTime ? ` ${draft.dueTime}` : ''}\n- Source: ${draft.source === text ? 'your message' : 'document graph'}\n\nReply "yes" to confirm, or "no" to cancel.`);
-      return;
-    }
-    const hasIntent = isBookingIntent(lower) || /^(book|schedule|add|create|remind)\b/i.test(text.trim());
-    if (hasIntent) {
-      const date = parseDateFromText(text, todayStr);
-      const time = parseTimeFromText(text);
-      setPendingSlot({ dueDate: date, dueTime: time });
-      const missing: string[] = [];
-      if (!date) missing.push('date');
-      if (!time) missing.push('time');
-      const when = `${date ? ` for ${date}` : ''}${time ? ` at ${time}` : ''}`;
-      push('assistant', `Sure — what task should I book${when}? Please tell me the task/topic${missing.length ? ` and ${missing.join(' and ')}` : ''}.`);
-      return;
-    }
-    if (graph) { push('assistant', retrieveGraphAnswer(graph, text, todayStr)); return; }
-    push('assistant', "I can book tasks. Tell me what to book and when, for example: \"Book a task to submit report tomorrow at 10:00\". You can also upload a document and I'll extract task bookings from it.");
+
+    push(
+      'assistant',
+      "I'm happy to help plan your tasks. Ask about any date or month, say \"what should I do now?\", or tell me a task you'd like to add.",
+    );
   };
-  answerRef.current = answer;
-  const clearVoiceTimer = () => {
-    if (voiceTimerRef.current) { window.clearTimeout(voiceTimerRef.current); voiceTimerRef.current = null; }
+
+  answerRef.current = handleAnswer;
+
+  const resetVoiceBuffers = () => {
+    voiceCommittedRef.current = '';
+    voiceFinalRef.current = '';
+    voiceInterimRef.current = '';
   };
 
   const finalizeVoice = () => {
     clearVoiceTimer();
-    const transcript = normalizeSpace(voiceBufferRef.current);
-    voiceBufferRef.current = '';
-    try { recognitionRef.current?.stop?.(); } catch { /* ignore */ }
+    clearGreetingTimer();
+    const transcript = refineEnglishTranscript(getCombinedVoiceTranscript());
+    resetVoiceBuffers();
+    stopRecognition();
     setListening(false);
     setInput('');
-    if (transcript) answerRef.current(transcript);
+    if (transcript) {
+      answerRef.current(transcript);
+    } else if (voiceSessionRef.current && !speakingNowRef.current) {
+      startVoiceRef.current();
+    }
   };
 
   const scheduleVoiceFinalize = () => {
     clearVoiceTimer();
-    // Wait for a long pause (12s) before sending, so the user can continue speaking.
-    voiceTimerRef.current = window.setTimeout(() => {
-      finalizeVoice();
-    }, 12000);
+    voiceTimerRef.current = window.setTimeout(finalizeVoice, 2200);
   };
 
-  const startVoice = () => {
-    const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SR) { push('assistant', 'Voice input is not supported in this browser. You can still type your task request.'); return; }
+  const startVoice = (withGreeting = false) => {
+    if (speakingNowRef.current) return;
+    const win = window as WindowWithSpeech;
+    const SR = win.SpeechRecognition || win.webkitSpeechRecognition;
+    if (!SR) {
+      setVoiceMode(false);
+      voiceSessionRef.current = null;
+      push('assistant', 'Voice chat is not available on this device right now. You can still chat by typing.');
+      return;
+    }
+    clearVoiceTimer();
+    clearGreetingTimer();
+    stopRecognition();
+
     const rec = new SR();
     recognitionRef.current = rec;
-    voiceBufferRef.current = '';
-    rec.lang = 'en-US';
+    resetVoiceBuffers();
+    rec.lang = localeRef.current;
     rec.continuous = true;
     rec.interimResults = true;
     rec.maxAlternatives = 1;
-    rec.onresult = (e: any) => {
-      let finalText = '';
-      for (let i = e.resultIndex; i < e.results.length; i += 1) {
-        const res = e.results[i];
-        if (res?.isFinal) finalText += `${res[0]?.transcript || ''} `;
+
+    rec.onresult = (event: SpeechRecognitionEventLike) => {
+      clearGreetingTimer();
+      const { finals, interims } = readSpeechResults(event);
+      voiceFinalRef.current = finals;
+      voiceInterimRef.current = interims;
+      const preview = refineEnglishTranscript(getCombinedVoiceTranscript());
+      if (preview) {
+        setInput(preview);
+        scheduleVoiceFinalize();
       }
-      if (finalText.trim()) {
-        voiceBufferRef.current = normalizeSpace(`${voiceBufferRef.current} ${finalText}`);
-        setInput(voiceBufferRef.current);
-      }
-      // Restart silence timer on any speech activity/result.
-      scheduleVoiceFinalize();
     };
-    rec.onerror = () => { clearVoiceTimer(); setListening(false); };
+
+    rec.onerror = (event: SpeechRecognitionErrorEventLike) => {
+      clearVoiceTimer();
+      clearGreetingTimer();
+      if (event?.error === 'not-allowed' || event?.error === 'service-not-allowed') {
+        setListening(false);
+        voiceSessionRef.current = null;
+        setVoiceMode(false);
+        push('assistant', 'Microphone access was blocked. Allow mic access in your browser bar to talk with me.');
+      }
+    };
+
     rec.onend = () => {
-      // If we still have buffered text and timer already handled it, nothing to do.
-      if (listening) {
-        // Some browsers end unexpectedly; keep listening state consistent.
+      if (voiceSessionRef.current && !speakingNowRef.current && recognitionRef.current === rec) {
+        voiceCommittedRef.current = getCombinedVoiceTranscript();
+        voiceFinalRef.current = '';
+        voiceInterimRef.current = '';
+        clearVoiceRestartTimer();
+        voiceRestartTimerRef.current = window.setTimeout(() => {
+          if (voiceSessionRef.current && !speakingNowRef.current && recognitionRef.current === rec) {
+            try {
+              rec.start();
+              setListening(true);
+            } catch {
+              setListening(false);
+            }
+          }
+        }, 120);
+      } else {
         setListening(false);
       }
     };
-    setListening(true);
-    rec.start();
-    scheduleVoiceFinalize();
+
+    try {
+      rec.start();
+      setListening(true);
+    } catch {
+      setListening(false);
+    }
+
+    if (withGreeting) {
+      greetingTimerRef.current = window.setTimeout(() => {
+        greetingTimerRef.current = null;
+        if (voiceSessionRef.current && !getCombinedVoiceTranscript()) {
+          push('assistant', softVoiceGreeting(agentRef.current), { sender: agentRef.current.name });
+        }
+      }, 2600);
+    }
+  };
+  startVoiceRef.current = () => startVoice(false);
+
+  const startVoiceSession = (id: AgentId = agentId) => {
+    if (dictating) stopDictation();
+    const next = VOICE_AGENTS.find((a) => a.id === id) ?? VOICE_AGENTS[0];
+    setAgentId(id);
+    agentRef.current = next;
+    voiceSessionRef.current = id;
+    setVoiceMode(true);
+    speechTokenRef.current += 1;
+    speakingNowRef.current = false;
+    setSpeaking(false);
+    if (speechFallbackRef.current !== null) {
+      window.clearTimeout(speechFallbackRef.current);
+      speechFallbackRef.current = null;
+    }
+    try {
+      window.speechSynthesis?.cancel();
+    } catch {
+      // Ignore cancel errors.
+    }
+    startVoice(true);
   };
 
-  const stopVoice = () => {
-    // Manual stop sends what we have immediately.
+  const cancelVoiceSession = () => {
+    voiceSessionRef.current = null;
+    setVoiceMode(false);
+    speechTokenRef.current += 1;
+    speakingNowRef.current = false;
+    setSpeaking(false);
+    clearVoiceTimer();
+    clearGreetingTimer();
+    if (speechFallbackRef.current !== null) {
+      window.clearTimeout(speechFallbackRef.current);
+      speechFallbackRef.current = null;
+    }
+    resetVoiceBuffers();
+    setInput('');
+    stopRecognition();
+    setListening(false);
+    try {
+      window.speechSynthesis?.cancel();
+    } catch {
+      // Ignore cancel errors.
+    }
+  };
+
+  const stopAndSendVoice = () => {
     finalizeVoice();
   };
 
-  const handleDocUpload = async (file: File | null) => {
+  const startDictation = () => {
+    if (dictating) {
+      stopDictation();
+      return;
+    }
+    if (voiceMode) cancelVoiceSession();
+
+    const win = window as WindowWithSpeech;
+    const SR = win.SpeechRecognition || win.webkitSpeechRecognition;
+    if (!SR) {
+      push('assistant', 'Voice input is not available on this device right now. You can still type your message.');
+      return;
+    }
+
+    dictationBaseInputRef.current = input;
+    dictationCommittedRef.current = '';
+    dictationFinalRef.current = '';
+    dictationInterimRef.current = '';
+    dictationActiveRef.current = true;
+    setDictationWarning(null);
+
+    const rec = new SR();
+    dictationRecogRef.current = rec;
+    rec.lang = localeRef.current;
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+
+    rec.onresult = (event: SpeechRecognitionEventLike) => {
+      const { finals, interims } = readSpeechResults(event);
+      dictationFinalRef.current = finals;
+      dictationInterimRef.current = interims;
+      setInput(buildDictationInputValue());
+      setDictationWarning(null);
+    };
+
+    rec.onerror = (event: SpeechRecognitionErrorEventLike) => {
+      const code = event?.error || '';
+      if (code === 'not-allowed' || code === 'service-not-allowed') {
+        stopDictation();
+        push('assistant', 'Microphone access was blocked. Allow mic access in your browser bar to use voice to text.');
+        return;
+      }
+      const hint = getSpeechRecognitionHint(code);
+      if (hint && dictationActiveRef.current) {
+        setDictationWarning(hint);
+      }
+    };
+
+    rec.onend = () => {
+      if (dictationActiveRef.current && dictationRecogRef.current === rec) {
+        dictationCommittedRef.current = getCombinedDictationTranscript();
+        dictationFinalRef.current = '';
+        dictationInterimRef.current = '';
+        clearDictationRestartTimer();
+        dictationRestartTimerRef.current = window.setTimeout(() => {
+          if (dictationActiveRef.current && dictationRecogRef.current === rec) {
+            try {
+              rec.start();
+            } catch {
+              stopDictation();
+            }
+          }
+        }, 120);
+      } else {
+        setDictating(false);
+      }
+    };
+
+    try {
+      rec.start();
+      setDictating(true);
+    } catch {
+      stopDictation();
+      push('assistant', 'Could not start voice to text right now. Please try again or type your message.');
+    }
+  };
+
+  const handleFileUpload = async (file: File | null) => {
     if (!file) return;
-    const name = file.name || 'document';
+    const name = file.name || 'file';
     const lower = name.toLowerCase();
     const isPdf = lower.endsWith('.pdf') || file.type === 'application/pdf';
-    const isText = /(\.txt|\.md|\.csv|\.log|\.json)$/i.test(lower) || (file.type || '').startsWith('text/') || file.type === 'application/json';
+    const isText =
+      /(\.txt|\.md|\.csv|\.log|\.json)$/i.test(lower) ||
+      (file.type || '').startsWith('text/') ||
+      file.type === 'application/json';
     if (!isPdf && !isText) {
-      push('assistant', `I can read PDF and plain text documents (.pdf, .txt, .md, .csv, .json). "${name}" is not supported.`);
+      push('assistant', `Please choose a PDF or plain text file. "${name}" is not supported yet.`);
       return;
     }
     try {
       const text = isPdf ? await readPdfText(file) : await file.text();
-      if (!normalizeSpace(text)) { push('assistant', `Document "${name}" has no readable text.`); return; }
-      const g = buildGraph(name, text.slice(0, 30000));
-      setGraph(g);
-      setPendingDraft(null);
-      setPendingSlot(null);
-      const found = graphToDrafts(g, todayStr);
-      setOfferedAll(found.length > 0);
-      push('assistant', found.length
-        ? `I found ${found.length} ${found.length === 1 ? 'task' : 'tasks'} in "${name}".\n${found.map((d, i) => `${i + 1}. ${d.title} — ${d.dueDate || 'date needed'}, ${d.dueTime || 'time needed'}`).join('\n')}\nBook all tasks that have a date and time? Reply "yes", "book task 1", or "no".`
-        : `Loaded "${name}" into the in-browser task graph (${g.nodes.length} nodes, ${g.edges.length} links), but no clear task/booking items were found. Ask a task question about it or say "book ..." with details.`);
+      if (!normalizeSpace(text)) {
+        push('assistant', `I opened "${name}", though it looks empty or has no readable text.`);
+        return;
+      }
+      const info = parseUploadedFile(name, text.slice(0, 30000), todayStr);
+      setUploadedFile(info);
+      setDialogState((prev) => ({ ...prev, pendingDraft: null, partialSlot: null, pendingOptions: [] }));
+      const readyCount = info.items.filter((i) => i.dueDate && i.dueTime).length;
+      setOfferedAll(readyCount > 0);
+      push(
+        'assistant',
+        info.items.length > 0
+          ? `I found ${info.items.length} ${info.items.length === 1 ? 'task' : 'tasks'} in "${name}".\n${info.items
+              .map((d, i) => `${i + 1}. ${d.title} — ${d.dueDate || 'day needed'}, ${d.dueTime || 'time needed'}`)
+              .join('\n')}\nWould you like me to add all tasks that already have a day and time?`
+          : `I read "${name}", though I did not spot clear tasks inside it. Feel free to ask about it or add a task directly.`,
+        readyCount > 0 ? { quickReplies: ['Add all', 'Cancel'] } : undefined,
+      );
     } catch {
-      push('assistant', `I couldn't read "${name}". Please try another PDF/text document.`);
+      push('assistant', `I could not read "${name}". Please try another PDF or text file.`);
     }
   };
 
-  const send = () => { const v = input; setInput(''); answer(v); };
+  const send = () => {
+    const value = dictating ? buildDictationInputValue() : input;
+    if (dictating) stopDictation();
+    setInput('');
+    handleAnswer(value);
+  };
+
+  const statusText = listening
+    ? `${activeAgent.name} · Listening`
+    : speaking
+      ? `${activeAgent.name} · Speaking`
+      : voiceMode
+        ? `${activeAgent.name} · Ready`
+        : dictating
+          ? 'Listening'
+          : '';
+
+  const isStatusActive = listening || speaking || voiceMode || dictating;
+
+  const statusDotClass =
+    listening || dictating
+      ? 'cv-status-dot cv-status-dot--listening'
+      : speaking || voiceMode
+        ? 'cv-status-dot cv-status-dot--active'
+        : 'cv-status-dot';
 
   return (
-    <div className={`grid grid-cols-1 lg:grid-cols-12 lg:overflow-hidden ${isPreview ? 'lg:h-[calc(100vh-114px)]' : 'lg:h-[calc(100vh-72px)]'}`}>
-      <div className="lg:col-span-8 xl:col-span-9 flex flex-col min-w-0 min-h-0 border-r border-[var(--line)]">
-        <div className="px-6 sm:px-8 pt-6 pb-4 border-b border-[var(--line)] bg-[var(--surface)] shrink-0">
-          <div className="flex items-start justify-between gap-4">
-            <div className="min-w-0">
-              <p className="text-[11px] font-bold tracking-[0.14em] uppercase text-[var(--accent)] mb-1.5">Workspace</p>
-              <h1 className="font-display font-bold text-[clamp(26px,3.2vw,36px)] tracking-[-0.03em] text-[var(--ink)] leading-[1.1]">Converse</h1>
-              <p className="text-[13px] text-[var(--muted)] mt-1.5">Voice + chat for task and task booking. Upload a PDF/text document to extract bookings with an in-browser graph.</p>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <Button variant="ghost" size="sm" onClick={() => setSpeakingEnabled((v) => !v)} aria-label={speakingEnabled ? 'Disable voice replies' : 'Enable voice replies'}>
-                {speakingEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
-                <span className="hidden sm:inline">{speakingEnabled ? 'Voice on' : 'Voice off'}</span>
-              </Button>
-              <Badge variant={graph ? 'accent' : 'neutral'}>{graph ? `Graph: ${graph.name}` : 'No document'}</Badge>
-            </div>
+    <div className={`cv-shell${isPreview ? ' cv-shell--preview' : ''}`}>
+      <div className="cv-main">
+        <header className="cv-header">
+          <div className="cv-header-brand">
+            <span className="cv-logo" aria-hidden="true">
+              <MessageSquare className="w-4 h-4" />
+            </span>
+            <h1 className="cv-title">Converse</h1>
+            {isStatusActive ? (
+              <span className="cv-status-pill" aria-live="polite">
+                <span className={statusDotClass} aria-hidden="true" />
+                {statusText}
+              </span>
+            ) : (
+              <span
+                className={statusDotClass}
+                title="Typing mode"
+                aria-label="Typing mode"
+              />
+            )}
+            {uploadedFile && (
+              <Badge variant="accent">Attached: {uploadedFile.name}</Badge>
+            )}
           </div>
+
+          <div className="cv-header-controls">
+            <div className="cv-companion-wrap" ref={companionMenuRef}>
+              <button
+                type="button"
+                aria-label="Voice companion and accent settings"
+                aria-haspopup="menu"
+                aria-expanded={companionMenuOpen}
+                onClick={() => setCompanionMenuOpen((open) => !open)}
+                className={`cv-companion-trigger${companionMenuOpen ? ' cv-companion-trigger--open' : ''}`}
+              >
+                <Volume2 className="w-3.5 h-3.5" />
+                <span>{activeAgent.name}</span>
+                <ChevronDown className="w-3.5 h-3.5 cv-companion-caret" />
+              </button>
+
+              {companionMenuOpen && (
+                <div className="cv-companion-menu" role="menu" aria-label="Voice settings">
+                  <p className="cv-companion-section-label">Voice companion</p>
+                  {VOICE_AGENTS.map((agent) => {
+                    const selected = agentId === agent.id;
+                    return (
+                      <button
+                        key={agent.id}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={selected}
+                        onClick={() => {
+                          setAgentId(agent.id);
+                          agentRef.current = agent;
+                          setCompanionMenuOpen(false);
+                          if (voiceMode) startVoiceSession(agent.id);
+                        }}
+                        className={`cv-companion-item${selected ? ' cv-companion-item--active' : ''}`}
+                      >
+                        <span>{agent.name}</span>
+                        {selected && <Check className="w-3.5 h-3.5" />}
+                      </button>
+                    );
+                  })}
+
+                  <div className="cv-companion-divider" />
+
+                  <p className="cv-companion-section-label">English accent</p>
+                  {ENGLISH_LOCALE_OPTIONS.map((opt) => {
+                    const selected = englishLocale === opt.code;
+                    return (
+                      <button
+                        key={opt.code}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={selected}
+                        onClick={() => {
+                          setEnglishLocale(opt.code);
+                          localeRef.current = opt.code;
+                          setCompanionMenuOpen(false);
+                        }}
+                        className={`cv-companion-item${selected ? ' cv-companion-item--active' : ''}`}
+                      >
+                        <span>{opt.label}</span>
+                        {selected && <Check className="w-3.5 h-3.5" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {!voiceMode ? (
+              <button
+                type="button"
+                onClick={() => startVoiceSession(agentId)}
+                className="cv-voice-action cv-voice-action--start"
+              >
+                <Mic className="w-3.5 h-3.5" />
+                <span>Start Voice</span>
+              </button>
+            ) : (
+              <>
+                {listening && (
+                  <button
+                    type="button"
+                    onClick={stopAndSendVoice}
+                    className="cv-voice-action cv-voice-action--start"
+                  >
+                    <Square className="w-3 h-3 fill-current" />
+                    <span>Send Voice</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={cancelVoiceSession}
+                  className="cv-voice-action cv-voice-action--cancel"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>Cancel</span>
+                </button>
+              </>
+            )}
+          </div>
+        </header>
+
+        <div ref={listRef} className="cv-stream">
+          {messages.map((m, idx) => {
+            const isLast = idx === messages.length - 1;
+            const isUser = m.role === 'user';
+            return (
+              <div key={m.id} className={`cv-message ${isUser ? 'cv-message--user' : 'cv-message--assistant'}`}>
+                <span className="cv-sender">{m.sender}</span>
+                <div className={`cv-bubble ${isUser ? 'cv-bubble--user' : 'cv-bubble--assistant'}`}>
+                  {m.liveTaskList ? liveListText : m.text}
+                </div>
+                {isLast && !isUser && m.quickReplies && m.quickReplies.length > 0 && (
+                  <div className="cv-quick-replies">
+                    {m.quickReplies.map((reply) => (
+                      <button
+                        key={reply}
+                        type="button"
+                        onClick={() => handleAnswer(reply)}
+                        className="cv-chip"
+                      >
+                        {reply}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
 
-        <div ref={listRef} className="flex-1 min-h-0 overflow-y-auto px-6 sm:px-8 py-5 space-y-4 bg-[var(--canvas)]">
-          {messages.map((m) => (
-            <div key={m.id} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-              <div className={`max-w-[85%] rounded-2xl px-4 py-3 text-[14px] leading-relaxed whitespace-pre-wrap border ${m.role === 'user' ? 'bg-[var(--accent-soft)] text-[var(--ink)] border-[var(--line)]' : 'bg-[var(--surface)] text-[var(--ink)] border-[var(--line)]'}`}>
-                {m.liveTaskList ? liveList : m.text}
+        <footer className="cv-composer-dock">
+          {dialogState.pendingDraft && (
+            <div className="cv-preview-card">
+              <div className="cv-preview-meta">
+                <p className="cv-preview-label">Task preview</p>
+                <p className="cv-preview-title">
+                  {dialogState.pendingDraft.title}
+                  <span className="cv-preview-when">
+                    {' '}· {dialogState.pendingDraft.dueDate}
+                    {dialogState.pendingDraft.dueTime ? ` at ${dialogState.pendingDraft.dueTime}` : ''}
+                  </span>
+                </p>
+              </div>
+              <div className="cv-preview-actions">
+                <Button size="sm" variant="primary" onClick={() => void saveDrafts([dialogState.pendingDraft!])}>
+                  <Check className="w-3.5 h-3.5" />
+                  <span>Save Task</span>
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    setDialogState((prev) => ({ ...prev, pendingDraft: null }));
+                    push('assistant', 'No problem — cancelled that task preview.');
+                  }}
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>Cancel</span>
+                </Button>
               </div>
             </div>
-          ))}
-        </div>
+          )}
 
-        <div className="px-6 sm:px-8 py-4 border-t border-[var(--line)] bg-[var(--surface)] shrink-0 space-y-3">
-          {pendingDraft && (
-            <div className="flex flex-wrap items-center gap-2 text-[13px]">
-              <span className="text-[var(--muted)]">Pending booking:</span>
-              <span className="font-semibold text-[var(--ink)]">{pendingDraft.title}</span>
-              <Button size="sm" variant="primary" onClick={() => handleCreate([pendingDraft])}>Confirm</Button>
-              <Button size="sm" variant="ghost" onClick={() => { setPendingDraft(null); push('assistant', 'Okay, cancelled that booking draft.'); }}>Cancel</Button>
+          {dictating && (
+            <div className="cv-recording-bar" aria-live="polite">
+              <div className="cv-recording-row">
+                <div className="cv-recording-status">
+                  <span className="cv-status-dot cv-status-dot--listening" aria-hidden="true" />
+                  <span>Listening in English — speak naturally and watch your text appear below</span>
+                </div>
+                <div className="cv-preview-actions">
+                  <Button size="sm" variant="secondary" onClick={stopDictation}>
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Done</span>
+                  </Button>
+                  <Button size="sm" variant="primary" onClick={send}>
+                    <Send className="w-3 h-3" />
+                    <span>Send</span>
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={cancelDictation}>
+                    <X className="w-3.5 h-3.5" />
+                    <span>Cancel</span>
+                  </Button>
+                </div>
+              </div>
+              {dictationWarning && <p className="cv-recording-warning">{dictationWarning}</p>}
             </div>
           )}
-          <div className="flex items-end gap-2">
-            <label className="inline-flex items-center justify-center h-10 w-10 rounded-[10px] border border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] cursor-pointer shrink-0" title="Upload document">
+
+          <div className="cv-input-row">
+            <label className="cv-tool-btn" title="Upload a PDF or text file">
               <FileText className="w-4 h-4" />
-              <input type="file" className="hidden" accept=".pdf,.txt,.md,.csv,.log,.json,text/plain,text/markdown,text/csv,application/json,application/pdf" onChange={(e) => { const f = e.target.files?.[0] || null; void handleDocUpload(f); e.currentTarget.value = ''; }} />
+              <input
+                type="file"
+                hidden
+                accept=".pdf,.txt,.md,.csv,.log,.json,text/plain,text/markdown,text/csv,application/json,application/pdf"
+                onChange={(e) => {
+                  const file = e.target.files?.[0] || null;
+                  void handleFileUpload(file);
+                  e.currentTarget.value = '';
+                }}
+              />
             </label>
-            <button type="button" onClick={listening ? stopVoice : startVoice} className={`inline-flex items-center justify-center h-10 w-10 rounded-[10px] border shrink-0 cursor-pointer ${listening ? 'bg-[var(--red-soft)] text-[var(--red)] border-[var(--red)]/30' : 'border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)]'}`} aria-label={listening ? 'Stop voice input' : 'Start voice input'} title={listening ? 'Stop listening' : 'Voice input'}>
-              {listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+            <button
+              type="button"
+              onClick={startDictation}
+              aria-label={dictating ? 'Stop voice to text' : 'Voice to text'}
+              title={dictating ? 'Stop voice to text' : 'Dictate English text note'}
+              className={`cv-tool-btn${dictating ? ' cv-tool-btn--recording' : ''}`}
+            >
+              {dictating ? <Square className="w-3.5 h-3.5 fill-current" /> : <Mic className="w-4 h-4" />}
             </button>
             <textarea
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
-              placeholder='Ask about tasks or say "Book a task..."'
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  send();
+                }
+              }}
+              placeholder={`Message ${activePersona}...`}
               rows={2}
-              className="flex-1 min-w-0 rounded-[12px] border border-[var(--line-strong)] bg-[var(--input-bg)] px-3.5 py-2.5 text-[14px] text-[var(--ink)] placeholder:text-[var(--faint)] outline-none focus:border-[var(--focus-ring)] resize-none"
+              className="cv-textarea"
             />
-            <Button variant="primary" size="md" onClick={send} aria-label="Send message" className="shrink-0">
+            <Button variant="primary" size="md" onClick={send} aria-label="Send message" className="h-11 px-4 rounded-xl shrink-0">
               <Send className="w-4 h-4" />
               <span className="hidden sm:inline">Send</span>
             </Button>
           </div>
-          <p className="text-[11px] text-[var(--faint)]">Task/booking only. Voice uses browser speech APIs. Document graph is built locally in your browser; no files are saved.</p>
-        </div>
+          <p className="cv-privacy-note">
+            Your chat and voice input stay on this device while this page is open. Nothing is uploaded or saved.
+          </p>
+        </footer>
       </div>
 
-      <div className="lg:col-span-4 xl:col-span-3 min-h-0 overflow-y-auto bg-[var(--surface)]">
-        <div className="px-5 py-5 border-b border-[var(--line)]">
-          <div className="flex items-center gap-2 mb-2">
-            <Sparkles className="w-4 h-4 text-[var(--accent)]" />
-            <h2 className="text-[14px] font-bold text-[var(--ink)]">Document Graph</h2>
-          </div>
-          <p className="text-[12px] text-[var(--muted)] leading-relaxed">
-            {graph ? `Loaded "${graph.name}". Nodes: ${graph.nodes.length}, links: ${graph.edges.length}.` : 'Upload a text document to build a local task graph (sentences, dates, times, task candidates).'}
-          </p>
-        </div>
-        <div className="px-5 py-4 border-b border-[var(--line)]">
-          <p className="text-[11px] font-bold tracking-[0.12em] uppercase text-[var(--faint)] mb-3">Booking candidates</p>
-          {drafts.length === 0 ? (
-            <p className="text-[13px] text-[var(--muted)]">No document booking candidates yet.</p>
-          ) : (
-            <div className="space-y-2">
-              {drafts.map((d, i) => (
-                <button key={`${d.title}-${i}`} type="button" onClick={() => answer(`book task ${i + 1}`)} className="w-full text-left rounded-[12px] border border-[var(--line)] bg-[var(--canvas)] px-3 py-2.5 hover:bg-[var(--surface-hover)] cursor-pointer">
-                  <p className="text-[13px] font-semibold text-[var(--ink)] truncate">{i + 1}. {d.title}</p>
-                  <p className="text-[11px] text-[var(--muted)] mt-0.5 flex items-center gap-1"><CalendarClock className="w-3 h-3" />{d.dueDate}{d.dueTime ? ` ${d.dueTime}` : ''}</p>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-        <div className="px-5 py-4">
-          <p className="text-[11px] font-bold tracking-[0.12em] uppercase text-[var(--faint)] mb-3">Try asking</p>
-          <div className="space-y-2">
-            {['What tasks do I have tomorrow?', 'Total tasks in January', 'Tasks from a month back', 'Show my today tasks', 'What tasks are overdue?', 'Book a task to review PR tomorrow at 10:00', 'Book task 1'].map((q) => (
-              <button key={q} type="button" onClick={() => { setInput(q); }} className="w-full text-left rounded-[10px] border border-[var(--line)] bg-[var(--canvas)] px-3 py-2 text-[12px] text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] cursor-pointer">
+      <aside className="cv-rail">
+        <div className="cv-rail-section">
+          <p className="cv-rail-eyebrow">Try asking</p>
+          <div className="cv-rail-list">
+            {SUGGESTIONS.map((q) => (
+              <button
+                key={q}
+                type="button"
+                onClick={() => setInput(q)}
+                className="cv-suggestion-btn"
+              >
                 {q}
               </button>
             ))}
           </div>
         </div>
-      </div>
+
+        {uploadedFile && (
+          <div className="cv-rail-section">
+            <div className="cv-rail-file-head">
+              <div className="cv-rail-heading-row">
+                <Sparkles className="w-4 h-4" />
+                <h2 className="cv-rail-title">Attached File</h2>
+              </div>
+              <button
+                type="button"
+                aria-label="Remove attached file"
+                title="Remove attached file"
+                onClick={() => {
+                  setUploadedFile(null);
+                  setOfferedAll(false);
+                }}
+                className="cv-rail-detach"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <p className="cv-rail-copy">
+              &ldquo;{uploadedFile.name}&rdquo; is open with {uploadedFile.items.length}{' '}
+              {uploadedFile.items.length === 1 ? 'task' : 'tasks'} spotted.
+            </p>
+            {uploadedFile.items.length > 0 && (
+              <div className="cv-rail-list cv-rail-tasks">
+                <p className="cv-rail-eyebrow">Tasks found</p>
+                {uploadedFile.items.map((item, i) => (
+                  <button
+                    key={`${item.title}-${i}`}
+                    type="button"
+                    onClick={() => handleAnswer(`book task ${i + 1}`)}
+                    className="cv-rail-card"
+                  >
+                    <p className="cv-rail-card-title">
+                      {i + 1}. {item.title}
+                    </p>
+                    <p className="cv-rail-card-meta">
+                      <CalendarClock className="w-3 h-3" />
+                      {item.dueDate || 'Day needed'}
+                      {item.dueTime ? ` at ${item.dueTime}` : ''}
+                    </p>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </aside>
     </div>
   );
 };

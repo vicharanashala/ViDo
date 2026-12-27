@@ -1,12 +1,49 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Working with coding agents — ViDo</title><link rel="stylesheet" href="../guide.css"></head><body><header class="masthead"><a class="brand" href="../index.html"><span class="brand-mark">V</span> ViDo <small>An interactive wiki for an interactive to-do</small></a><nav aria-label="Documentation"><a href="../index.html">Home</a><a href="../user.html" >For users</a><a href="../developer.html" aria-current="location">For developers</a></nav></header>
-<main class="dev-wiki guide-page chapter">
-<div class="wiki-intro"><a href="../developer.html">Developer guide</a><h1>Working with coding agents</h1></div>
-<div class="guide-layout"><details class="guide-outline" open><summary>Developer’s handbook</summary><nav aria-label="Developer’s handbook"><a href="contribution.html">Contributing to ViDo</a>
-<a href="openspec.html">Working with OpenSpec</a>
-<a href="working-with-agents.html" aria-current="page">Working with coding agents</a>
-<a href="folder-structure.html">Repository structure</a>
-<a href="intelligent-layer.html">Intelligent layer plan</a></nav></details>
-<div class="guide-body"><section class="section"><h2>Give the agent a reproducible task</h2>
+<main class="dev-wiki developer-layout guide-page chapter">
+
+<div class="guide-layout">
+<aside class="guide-outline outline-groups" aria-label="Developer navigation">
+  <details open>
+    <summary><a href="../developer.html">Developer guide</a></summary>
+    <nav aria-label="Developer guide">
+      <a href="../developer.html#principles">Principles</a>
+      <a href="../developer.html#milestones">Milestones</a>
+      <a href="../developer.html#status">Current work</a>
+      <a href="../developer.html#architecture">Architecture</a>
+      <a href="../developer.html#tree">Repository tree</a>
+      <a href="../developer.html#stack">Tech stack</a>
+      <a href="../developer.html#setup">Local setup</a>
+      <a href="../developer.html#testing">Testing</a>
+      <a href="../developer.html#contribute">Contribute</a>
+    </nav>
+  </details>
+  <details open>
+    <summary><a href="../developer/intelligent-layer.html">Intelligent layer</a></summary>
+    <nav aria-label="Intelligent layer">
+      <a href="../developer/intelligent-layer.html#without-llm">Without an AI / LLM?</a>
+      <a href="../developer/intelligent-layer.html#no-data">Cold Start (no data yet)</a>
+      <a href="../developer/intelligent-layer.html#per-person">4 model structures</a>
+      <a href="../developer/intelligent-layer.html#where-it-runs">Browser or server?</a>
+      <a href="../developer/intelligent-layer.html#not-annoying">Keeping it helpful</a>
+      <a href="../developer/intelligent-layer.html#missing-data">What data is missing?</a>
+      <a href="../developer/intelligent-layer.html#rollout">How we roll it out</a>
+      <a href="../developer/intelligent-layer.html#decisions">Still to decide</a>
+    </nav>
+  </details>
+  <details open>
+    <summary><a href="../developer.html#contribute">Developer’s handbook</a></summary>
+    <nav aria-label="Developer’s handbook">
+      <a href="../developer/contribution.html">Contributing to ViDo</a>
+      <a href="../developer/openspec.html">Working with OpenSpec</a>
+      <a href="../developer/working-with-agents.html" aria-current="page">Working with coding agents</a>
+      <a href="../developer/folder-structure.html">Repository structure</a>
+    </nav>
+  </details>
+</aside>
+<div class="guide-body">
+<div class="wiki-intro"><h1>Working with coding agents</h1></div>
+
+<section class="section"><h2>Give the agent a reproducible task</h2>
 <p>Include the route, whether you used the demo or a signed-in account, the shortest steps, and the result you expected. Ask the agent to read <a href="https://github.com/vicharanashala/ViDo/blob/main/AGENTS.md">AGENTS.md</a> and its project guides in order. For a planned feature, link the issue or discussion and active OpenSpec change.</p><h3>Prompt for your agent</h3>
 <pre class="agent-brief"><code>Investigate [observed behavior] on [route and mode]. I expected [result] after [steps]. Read the repository instructions and inspect git status first. Reproduce the issue, trace the owning feature and store, and explain the smallest change that fixes it. Preserve unrelated edits. Show the regression check and the result on the other workspace route.</code></pre>
 </section><section class="section"><h2>When the result looks wrong</h2>
