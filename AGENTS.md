@@ -27,7 +27,7 @@ You must strictly maintain the directory structure documented in `FOLDER_STRUCTU
   - `src/features/auth/` — Auth session provider and sign-in/sign-out state (`AuthProvider`).
   - `src/features/workspace/` — Dashboard shell shared by the live workspace (`/workspace`) and the demo (`/preview`).
   - `src/features/style-lab/` — Theme and palette lab (`/style-lab`).
-- **Data & Pure Logic**: Place data models, types, sample fixtures, and pure filtering/calculation functions in `src/data/`.
+- **Data & Pure Logic**: Place data models, types, sample fixtures, and pure filtering/calculation functions in `src/data/`. Exception: deterministic rule-based engines belong in `intelligent-layer/<feature>/` (see `FOLDER_STRUCTURE.md`).
 - **Client Persistence**: Keep auth request headers and the user API stores (`taskStore.ts`, `calendarStore.ts`, `categoryStore.ts`, `settingsStore.ts`) in `src/lib/` (never inside view components). Stores call the NestJS `/api/user/*` endpoints; do not add new Firestore reads or writes.
 - **Backend Service (`server/`)**: Place backend controllers, services, DTOs, and Prisma schemas inside `server/`.
 - **Tests**: Colocate tests alongside the files they verify (e.g., `TaskRow.tsx` -> `TaskRow.test.tsx` or `src/features/workspace/WorkspaceViewsAndModals.test.tsx`).

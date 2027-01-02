@@ -13,6 +13,7 @@
     "typecheck": "tsc -b --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage --pool=forks",
     "emulators": "firebase emulators:start --project demo-vido",
     "emu": "firebase emulators:start --project demo-vido",
     "emu:export": "firebase emulators:export ./firebase-export-local --project demo-vido",
@@ -34,6 +35,7 @@
     "@types/react": "^19.0.8",
     "@types/react-dom": "^19.0.3",
     "@vitejs/plugin-react": "^4.3.4",
+    "@vitest/coverage-v8": "^3.2.7",
     "concurrently": "^10.0.7",
     "happy-dom": "^21.0.4",
     "tailwindcss": "^4.0.0",
@@ -42,8 +44,6 @@
     "vitest": "^3.0.5"
   },
   "overrides": {
-    "@grpc/grpc-js": "^1.13.7",
-    "tinypool": "^2.1.2",
-    "@vitest/mocker": "^4.1.12"
+    "@grpc/grpc-js": "^1.13.7"
   }
 }

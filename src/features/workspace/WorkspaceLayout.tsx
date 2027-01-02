@@ -1247,6 +1247,7 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({
         now={isPreview ? PREVIEW_NOW : undefined}
         categories={categoriesState.categories}
         onAddCategory={categoriesState.addCategory}
+        existingTasks={tasks}
       />
 
       <CreateTeamModal
